@@ -1,0 +1,387 @@
+/**
+ * Stage 1 — Codex CLI Concept Image Generator (with ChatGPT subscription quota guard).
+ *
+ * Supports two engines:
+ *   - codex (default): Calls local `codex exec` using ChatGPT subscription quota only.
+ *     Verifies ChatGPT login, strips all paid API keys from the child environment, runs in an
+ *     isolated temp workspace, and inspects the Codex rollout JSONL to verify zero paid credit usage.
+ *   - openai (optional): Calls OpenAI Images API (pay-per-use). Requires explicit `--allow-paid`
+ *     and OPENAI_IMAGE_GENERATOR_KEY (or .env.local).
+ *
+ * Usage:
+ *   node stage1-concept/concept.ts --prompt <prompt.md[#anchor]> --out <output.png|dir> \
+ *     [--ref <ref.png>]... [--engine codex|openai] [--landscape] [--yes] [--allow-paid]
+ *
+ * Notes:
+ *   - Without `--yes`, prints the execution plan (dry-run) without generating an image.
+ *   - Prompt files may be plain text or Markdown with fenced ```text ... ``` blocks.
+ *     Use `file.md#anchor` to pick the first fenced block under a heading containing `` `anchor` ``.
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, extname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+
+const API = process.env.OPENAI_API_BASE ?? 'https://api.openai.com/v1';
+const CODEX_TIMEOUT_MS = 15 * 60 * 1000;
+const PAID_ENV = [
+  'OPENAI_API_KEY',
+  'CODEX_API_KEY',
+  'OPENAI_IMAGE_GENERATOR_KEY',
+  'OPENAI_BASE_URL',
+  'OPENAI_API_BASE',
+];
+
+type Engine = 'codex' | 'openai';
+
+interface CodexUsage {
+  used_percent: number | null;
+  window_minutes: number | null;
+  credits_balance: string | null;
+  has_credits: boolean;
+  limit_reached: string | null;
+}
+
+interface GeneratedImage {
+  bytes: Uint8Array;
+  tool: string;
+  model: string;
+  original: string | null;
+  usage?: CodexUsage;
+}
+
+const codexInstruction = (landscape: boolean): string =>
+  `Use the image generation tool to generate exactly ONE image. Do not revise or regenerate after generating. Save the image as out.png in the current working directory (${landscape ? 'landscape 1536x1024' : 'portrait 1024x1536'}). Image specification:`;
+
+/** Extract prompt text from plain text or a Markdown file (supports `file.md#anchor`). */
+export function loadPrompt(ref: string): string {
+  const [filePart, anchor] = ref.split('#') as [string, string | undefined];
+  const filePath = resolve(filePart);
+  if (!existsSync(filePath)) throw new Error(`Prompt file not found: ${filePath}`);
+  let content = readFileSync(filePath, 'utf-8');
+
+  if (anchor) {
+    const sections = content.split(/^(?=#{1,6} )/m);
+    const section = sections.find((s) => s.split('\n', 1)[0]!.includes(`\`${anchor}\``));
+    if (!section) throw new Error(`Section with anchor \`${anchor}\` not found in ${filePath}`);
+    content = section;
+  }
+
+  const fenced = /```(?:text|prompt)?\n([\s\S]*?)\n```/.exec(content);
+  if (fenced?.[1]?.trim()) return fenced[1].trim();
+  const trimmed = content.trim();
+  if (!trimmed) throw new Error(`Prompt is empty: ${ref}`);
+  return trimmed;
+}
+
+function getApiKey(): string {
+  if (process.env.OPENAI_IMAGE_GENERATOR_KEY) return process.env.OPENAI_IMAGE_GENERATOR_KEY;
+  for (const candidate of [resolve('.env.local'), resolve('.env')]) {
+    if (!existsSync(candidate)) continue;
+    const match = /^OPENAI_IMAGE_GENERATOR_KEY=(.+)$/m.exec(readFileSync(candidate, 'utf-8'));
+    const value = match?.[1]?.trim().replace(/^["']|["']$/g, '');
+    if (value) return value;
+  }
+  throw new Error('OPENAI_IMAGE_GENERATOR_KEY not found in environment or .env.local');
+}
+
+function assertSubscriptionLogin(): void {
+  const result = spawnSync('codex', ['login', 'status'], { encoding: 'utf-8' });
+  const status = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  if (!/ChatGPT/i.test(status)) {
+    throw new Error(
+      `Codex CLI is not logged in with a ChatGPT subscription (${status.trim() || 'unknown'}). Refusing to run to prevent unexpected API charges.`,
+    );
+  }
+}
+
+function subscriptionEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const key of PAID_ENV) delete env[key];
+  return env;
+}
+
+/** Read latest rate_limits entry from ~/.codex/sessions/.../rollout-*-<thread_id>.jsonl */
+function readCodexUsage(events: string): CodexUsage | null {
+  const thread = /"thread_id"\s*:\s*"([0-9a-f-]{36})"/.exec(events)?.[1];
+  if (!thread) return null;
+  const sessionsRoot = join(homedir(), '.codex', 'sessions');
+  if (!existsSync(sessionsRoot)) return null;
+
+  const find = (dir: string): string | null => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        const hit = find(p);
+        if (hit) return hit;
+      } else if (entry.name.endsWith(`${thread}.jsonl`)) {
+        return p;
+      }
+    }
+    return null;
+  };
+
+  const file = find(sessionsRoot);
+  if (!file) return null;
+
+  const findLimits = (node: unknown): Record<string, unknown> | null => {
+    if (!node || typeof node !== 'object') return null;
+    const record = node as Record<string, unknown>;
+    if (record.rate_limits && typeof record.rate_limits === 'object') {
+      return record.rate_limits as Record<string, unknown>;
+    }
+    for (const value of Object.values(record)) {
+      const hit = findLimits(value);
+      if (hit) return hit;
+    }
+    return null;
+  };
+
+  let last: Record<string, unknown> | null = null;
+  for (const line of readFileSync(file, 'utf-8').split('\n')) {
+    if (!line.includes('"rate_limits"')) continue;
+    try {
+      last = findLimits(JSON.parse(line)) ?? last;
+    } catch {
+      // ignore partial lines
+    }
+  }
+  if (!last) return null;
+  const primary = last.primary as { used_percent?: number; window_minutes?: number } | null;
+  const credits = last.credits as { has_credits?: boolean; balance?: string | null } | null;
+  return {
+    used_percent: primary?.used_percent ?? null,
+    window_minutes: primary?.window_minutes ?? null,
+    credits_balance: credits?.balance ?? null,
+    has_credits: credits?.has_credits === true,
+    limit_reached: (last.rate_limit_reached_type as string | null) ?? null,
+  };
+}
+
+function assertNoPaidCharge(usage: CodexUsage): void {
+  if (usage.has_credits || (usage.credits_balance !== null && usage.credits_balance !== '0')) {
+    throw new Error(
+      `Codex account reports paid credits balance (${usage.credits_balance}). Stopping to prevent pay-as-you-go charges.`,
+    );
+  }
+  if (usage.limit_reached) {
+    throw new Error(`Codex subscription rate limit reached (${usage.limit_reached}). Stopping.`);
+  }
+}
+
+function requestImageCodex(
+  prompt: string,
+  references: string[],
+  landscape: boolean,
+  skipQuotaCheck: boolean,
+): GeneratedImage {
+  assertSubscriptionLogin();
+  const version = execFileSync('codex', ['--version'], { encoding: 'utf-8' }).trim();
+  const work = mkdtempSync(join(tmpdir(), 'charpipe-codex-'));
+  try {
+    const args = ['exec', '--skip-git-repo-check', '-s', 'workspace-write', '--json', '-C', work];
+    if (references.length > 0) {
+      const copies = references.map((refPath, i) => {
+        const ext = extname(refPath) || '.png';
+        const copy = join(work, `ref${i + 1}${ext}`);
+        copyFileSync(resolve(refPath), copy);
+        return copy;
+      });
+      args.push('-i', ...copies);
+    }
+    const events = execFileSync('codex', args, {
+      cwd: work,
+      env: subscriptionEnv(),
+      encoding: 'utf-8',
+      input: `${codexInstruction(landscape)}\n\n${prompt}`,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: CODEX_TIMEOUT_MS,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    const outFile = join(work, 'out.png');
+    if (!existsSync(outFile)) {
+      throw new Error('Codex did not produce out.png. Verify ChatGPT login via `codex login status`.');
+    }
+    const original = /(\/[^\s'"]*\.codex\/generated_images\/[^\s'"]+\.png)/.exec(events)?.[1] ?? null;
+    const usage = readCodexUsage(events);
+    if (!skipQuotaCheck) {
+      if (!usage) {
+        throw new Error(
+          'Could not read rate_limits from ~/.codex/sessions rollout JSONL. Pass --skip-quota-check if your Codex version changed its log format.',
+        );
+      }
+      assertNoPaidCharge(usage);
+      console.log(
+        `  Quota: ChatGPT subscription, window used ${usage.used_percent ?? '?'}%, paid credits ${usage.credits_balance ?? '0'}`,
+      );
+    }
+    return {
+      bytes: new Uint8Array(readFileSync(outFile)),
+      tool: 'codex-cli',
+      model: version,
+      original,
+      usage: usage ?? undefined,
+    };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+async function requestImageOpenAI(
+  prompt: string,
+  references: string[],
+  model: string,
+  size: string,
+  quality: string,
+): Promise<GeneratedImage> {
+  const common = { model, prompt, size, quality, output_format: 'png', background: 'opaque', n: 1 };
+  let response: Response;
+  if (references.length > 0) {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(common)) form.append(k, String(v));
+    for (const refPath of references) {
+      form.append('image[]', new Blob([readFileSync(resolve(refPath))], { type: 'image/png' }), basename(refPath));
+    }
+    response = await fetch(`${API}/images/edits`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${getApiKey()}` },
+      body: form,
+    });
+  } else {
+    response = await fetch(`${API}/images/generations`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${getApiKey()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(common),
+    });
+  }
+  const body = (await response.json()) as { data?: { b64_json?: string }[]; error?: { message?: string } | string };
+  const b64 = body.data?.[0]?.b64_json;
+  if (!response.ok || !b64) {
+    const msg = typeof body.error === 'string' ? body.error : body.error?.message;
+    throw new Error(`OpenAI Image API HTTP ${response.status}: ${msg ?? 'no image returned'}`);
+  }
+  return {
+    bytes: new Uint8Array(Buffer.from(b64, 'base64')),
+    tool: 'openai-image',
+    model,
+    original: null,
+  };
+}
+
+function utcStamp(): string {
+  return `${new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-')}Z`;
+}
+
+function resolveOutputFile(outArg: string): string {
+  const full = resolve(outArg);
+  if (outArg.endsWith('/') || (existsSync(full) && statSync(full).isDirectory())) {
+    mkdirSync(full, { recursive: true });
+    return join(full, `${utcStamp()}.png`);
+  }
+  mkdirSync(dirname(full), { recursive: true });
+  return full;
+}
+
+async function main(): Promise<number> {
+  const { values } = parseArgs({
+    options: {
+      prompt: { type: 'string' },
+      out: { type: 'string' },
+      ref: { type: 'string', multiple: true },
+      engine: { type: 'string', default: 'codex' },
+      model: { type: 'string', default: 'gpt-image-1' },
+      size: { type: 'string', default: '1024x1536' },
+      quality: { type: 'string', default: 'high' },
+      landscape: { type: 'boolean', default: false },
+      yes: { type: 'boolean', default: false },
+      'allow-paid': { type: 'boolean', default: false },
+      'skip-quota-check': { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  if (values.help || !values.prompt || !values.out) {
+    console.log(`Usage:
+  node stage1-concept/concept.ts --prompt <file.md[#anchor]> --out <file.png|dir/> [options]
+
+Options:
+  --ref <path>          Reference image (repeatable)
+  --engine codex|openai Generation engine (default: codex)
+  --landscape           Output 1536x1024 landscape instead of 1024x1536 portrait (codex)
+  --yes                 Execute generation (omitting --yes runs dry-run plan only)
+  --allow-paid          Required when --engine openai is selected
+  --skip-quota-check    Skip Codex rollout JSONL quota verification
+  --model <name>        OpenAI image model (default: gpt-image-1)
+  --size <WxH>          OpenAI image size (default: 1024x1536)
+  --quality <level>     OpenAI image quality (default: high)`);
+    return values.help ? 0 : 2;
+  }
+
+  const engine = values.engine as Engine;
+  if (engine !== 'codex' && engine !== 'openai') {
+    throw new Error(`Invalid --engine: ${values.engine} (expected codex or openai)`);
+  }
+  const refs = values.ref ?? [];
+  for (const r of refs) {
+    if (!existsSync(resolve(r))) throw new Error(`Reference image not found: ${r}`);
+  }
+  const promptText = loadPrompt(values.prompt);
+  console.log(`Concept Generation Plan`);
+  console.log(`  Prompt:     ${values.prompt} (${promptText.length} chars)`);
+  console.log(`  Output:     ${values.out}`);
+  console.log(`  References: ${refs.length ? refs.join(', ') : 'none'}`);
+  console.log(`  Engine:     ${engine}${values.landscape ? ' (landscape 1536x1024)' : ' (portrait 1024x1536)'}`);
+
+  if (!values.yes) {
+    console.log('Dry run only (pass --yes to execute).');
+    return 0;
+  }
+
+  if (engine === 'openai' && !values['allow-paid']) {
+    throw new Error('Engine "openai" is pay-per-use. Pass --allow-paid explicitly to proceed.');
+  }
+
+  const result =
+    engine === 'codex'
+      ? requestImageCodex(promptText, refs, Boolean(values.landscape), Boolean(values['skip-quota-check']))
+      : await requestImageOpenAI(
+          promptText,
+          refs,
+          values.model!,
+          values.landscape ? '1536x1024' : values.size!,
+          values.quality!,
+        );
+
+  const outFile = resolveOutputFile(values.out);
+  writeFileSync(outFile, result.bytes);
+  const recordPath = outFile.replace(/\.png$/i, '.json');
+  const record = {
+    prompt: values.prompt,
+    references: refs,
+    tool: result.tool,
+    model: result.model,
+    original: result.original,
+    usage: result.usage ?? null,
+    created_at: new Date().toISOString(),
+  };
+  writeFileSync(recordPath, `${JSON.stringify(record, null, 2)}\n`);
+  console.log(`  Saved ${(result.bytes.byteLength / 1e6).toFixed(2)} MB -> ${outFile}`);
+  console.log(`  Provenance -> ${recordPath}`);
+  return 0;
+}
+
+process.exitCode = await main().catch((err: unknown) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  return 1;
+});

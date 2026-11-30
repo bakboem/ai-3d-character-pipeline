@@ -1,0 +1,46 @@
+{
+  "name": "ai-3d-character-pipeline",
+  "version": "0.1.0",
+  "description": "End-to-end open-source 3D character & animation production pipeline: Codex CLI concept generation -> Tripo Studio MCP 3D reconstruction & rigging -> Blender refinement & GLB optimization -> Mixamo upload/download & T-to-A baking -> Motion repair & QA.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "bin": {
+    "charpipe": "./bin/charpipe.mjs"
+  },
+  "scripts": {
+    "charpipe": "node bin/charpipe.mjs",
+    "doctor": "node bin/charpipe.mjs doctor",
+    "typecheck": "tsc --noEmit",
+    "concept": "node stage1-concept/concept.ts",
+    "process": "node stage3-refine/glb/process.ts"
+  },
+  "keywords": [
+    "3d-pipeline",
+    "codex",
+    "tripo",
+    "tripo-mcp",
+    "blender",
+    "mixamo",
+    "gltf",
+    "glb",
+    "game-dev",
+    "animation",
+    "rigging"
+  ],
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.5",
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/three": "^0.186.0",
+    "typescript": "^5.9.3"
+  }
+}

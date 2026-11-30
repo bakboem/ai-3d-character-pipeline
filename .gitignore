@@ -1,0 +1,11 @@
+node_modules/
+.DS_Store
+__pycache__/
+*.pyc
+.env
+.env.local
+pipeline.config.json
+workspace/
+outputs/
+*.log
+*.blend1
