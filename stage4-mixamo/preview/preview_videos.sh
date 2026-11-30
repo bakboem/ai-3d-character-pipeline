@@ -11,10 +11,6 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-BLENDER="${BLENDER_BIN:-/Applications/Blender.app/Contents/MacOS/Blender}"
-[ -x "$BLENDER" ] || BLENDER="$(command -v blender || true)"
-[ -n "$BLENDER" ] || { echo "Error: Blender not found (set BLENDER_BIN)"; exit 1; }
-
 MIXAMO_DIR=""
 OUT_DIR=""
 WORK_DIR=""
@@ -38,6 +34,10 @@ done
   echo "Missing required flags. Run with --help for usage."
   exit 2
 }
+
+BLENDER="${BLENDER_BIN:-/Applications/Blender.app/Contents/MacOS/Blender}"
+[ -x "$BLENDER" ] || BLENDER="$(command -v blender || true)"
+[ -n "$BLENDER" ] || { echo "Error: Blender not found (set BLENDER_BIN)"; exit 1; }
 
 pack_base="$(basename "$PACK")"
 wd="$WORK_DIR/preview/$pack_base"
