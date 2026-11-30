@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Node dependencies
+        run: npm install
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Python syntax check
+        run: |
+          python3 - << 'EOF'
+          import py_compile
+          from pathlib import Path
+          files = sorted(Path('.').rglob('*.py'))
+          for p in files:
+              if 'node_modules' in p.parts:
+                  continue
+              py_compile.compile(str(p), doraise=True)
+          print(f"Compiled {len(files)} Python files cleanly.")
+          EOF
+
+      - name: JavaScript & Shell syntax check
+        run: |
+          for f in $(find bin lib stage1-concept stage2-tripo stage3-refine stage4-mixamo stage5-motion-repair -type f \( -name '*.mjs' -o -name '*.js' \)); do
+            node --check "$f"
+          done
+          for f in $(find stage4-mixamo -type f -name '*.sh'); do
+            bash -n "$f"
+          done
+
+      - name: CLI help smoke test
+        run: |
+          node bin/charpipe.mjs --help > /dev/null
+          node bin/charpipe.mjs doctor
+          node bin/charpipe.mjs concept gen --help > /dev/null
+          python3 stage2-tripo/tripo_mcp_pipeline.py --help > /dev/null
+          python3 stage3-refine/refine_pipeline.py --help > /dev/null
+          bash stage4-mixamo/bake_library.sh --help > /dev/null
