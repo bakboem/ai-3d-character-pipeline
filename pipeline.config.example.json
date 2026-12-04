@@ -1,0 +1,36 @@
+{
+  "blender": "",
+  "workspaceDir": "./workspace",
+  "conceptsDir": "./workspace/concepts",
+  "tripoDir": "./workspace/tripo",
+  "modelsDir": "./workspace/models",
+  "animationsDir": "./workspace/animations",
+  "mixamo": {
+    "inboxDir": "./workspace/mixamo/_inbox",
+    "libraryDir": "./workspace/mixamo/raw",
+    "uploadDir": "./workspace/mixamo/upload"
+  },
+  "tripo": {
+    "family": "smart_mesh",
+    "modelVersion": "Nexus-v2.0-20260801",
+    "textureQuality": "detailed",
+    "faceLimit": 20000,
+    "rigTopology": "biped",
+    "rigSpec": "mixamo",
+    "claudeBin": "claude",
+    "mcpToolPrefix": "mcp__tripo__"
+  },
+  "budgets": {
+    "characterTriangles": 40000,
+    "rawTripoTriangles": 22000,
+    "characterTexturePx": 2048,
+    "propTriangles": 8000,
+    "propTexturePx": 1024,
+    "outfitBoneAlignDeg": 0.5
+  },
+  "compression": {
+    "unlit": true,
+    "ktx2": true,
+    "basisuArgs": ["-etc1s", "-comp_level", "2", "-q", "255"]
+  }
+}

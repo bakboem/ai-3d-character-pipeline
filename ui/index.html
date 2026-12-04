@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>charpipe Studio — AI 3D Character & Animation Pipeline</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/build/three.module.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #121821;
+      --panel-2: #171f2b;
+      --border: #253041;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #3fb950;
+      --blue: #58a6ff;
+      --purple: #a371f7;
+      --amber: #d29922;
+      --danger: #f85149;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+    .app { display: grid; grid-template-rows: 52px 1fr 195px; grid-template-columns: 390px 1fr; height: 100vh; }
+    .topbar {
+      grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--border); gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; letter-spacing: 0.2px; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+    .tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); font-weight: 600; }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .pill-btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-size: 12px;
+      font-weight: 600; cursor: pointer; text-decoration: none; transition: border-color .15s, background .15s;
+    }
+    .pill-btn:hover { border-color: var(--blue); background: #1c2635; }
+    .pill-btn.ok { border-color: rgba(63,185,80,.45); color: #7ee787; }
+    .pill-btn.warn { border-color: rgba(210,153,34,.5); color: #f0b72f; }
+
+    /* Sidebar */
+    .sidebar {
+      grid-row: 2 / 4; background: var(--panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; min-height: 0;
+    }
+    .tabs { display: grid; grid-template-columns: repeat(6, 1fr); border-bottom: 1px solid var(--border); background: #0e131b; }
+    .tab {
+      border: none; background: transparent; color: var(--muted); padding: 10px 4px; font-size: 11px;
+      font-weight: 700; cursor: pointer; border-bottom: 2px solid transparent; transition: color .15s;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--blue); border-bottom-color: var(--blue); background: var(--panel); }
+    .pane { flex: 1; overflow-y: auto; padding: 14px; display: none; flex-direction: column; gap: 12px; }
+    .pane.active { display: flex; }
+
+    .card {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .muted { color: var(--muted); font-size: 12px; line-height: 1.45; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); font-weight: 600; }
+    input[type="text"], input[type="number"], select {
+      width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text); padding: 7px 9px; font-size: 12px; font-family: var(--mono);
+    }
+    input:focus, select:focus { outline: none; border-color: var(--blue); }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row > * { flex: 1; }
+    .check-row { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text); cursor: pointer; }
+    .check-row input { accent-color: var(--accent); }
+
+    .btn {
+      padding: 8px 12px; border-radius: 7px; border: 1px solid var(--border); background: #212b3a;
+      color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; transition: opacity .15s, background .15s;
+    }
+    .btn:hover { background: #2a374b; }
+    .btn.primary { background: #238636; border-color: #2ea043; color: #fff; }
+    .btn.primary:hover { background: #2ea043; }
+    .btn.blue { background: #1f6feb; border-color: #388bfd; color: #fff; }
+    .btn.blue:hover { background: #388bfd; }
+    .btn.danger { background: rgba(248,81,73,.16); border-color: rgba(248,81,73,.45); color: #ff7b72; }
+
+    /* Doctor list */
+    .doc-item {
+      display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 7px;
+      background: rgba(11,15,20,.65); border: 1px solid rgba(37,48,65,.7); font-size: 12px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
+    .dot.ok { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+    .dot.miss { background: var(--amber); }
+    .doc-meta { min-width: 0; flex: 1; }
+    .doc-name { font-weight: 700; font-size: 12px; }
+    .doc-out { font-family: var(--mono); font-size: 10.5px; color: var(--muted); word-break: break-all; margin-top: 2px; }
+
+    /* 4-view grid */
+    .view-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .view-cell {
+      position: relative; background: #1c222c; border: 1px solid var(--border); border-radius: 7px;
+      overflow: hidden; aspect-ratio: 2 / 3; cursor: pointer;
+    }
+    .view-cell img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .view-badge {
+      position: absolute; bottom: 5px; left: 5px; font-size: 10px; font-weight: 700; text-transform: uppercase;
+      background: rgba(11,15,20,.82); color: #fff; padding: 2px 6px; border-radius: 4px;
+    }
+
+    /* 3D Viewport */
+    .viewport-wrap { position: relative; background: radial-gradient(circle at 50% 35%, #192231 0%, #0b0f14 78%); overflow: hidden; }
+    #three-canvas { width: 100%; height: 100%; display: block; }
+    .vp-toolbar {
+      position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between;
+      align-items: center; gap: 8px; pointer-events: none; flex-wrap: wrap;
+    }
+    .vp-group {
+      display: flex; align-items: center; gap: 6px; background: rgba(18,24,33,.86); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 9px; padding: 5px 8px; pointer-events: auto;
+    }
+    .vp-btn {
+      border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 11.5px;
+      font-weight: 700; padding: 4px 8px; border-radius: 6px; cursor: pointer;
+    }
+    .vp-btn:hover { color: var(--text); background: rgba(255,255,255,.06); }
+    .vp-btn.on { color: #7ee787; background: rgba(63,185,80,.15); border-color: rgba(63,185,80,.4); }
+    .vp-select {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+      padding: 4px 8px; font-size: 11.5px; font-family: var(--mono); max-width: 240px;
+    }
+
+    .vp-telemetry {
+      position: absolute; bottom: 12px; left: 12px; background: rgba(18,24,33,.86); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 9px; padding: 8px 12px; font-size: 11.5px;
+      display: flex; gap: 14px; flex-wrap: wrap; pointer-events: none;
+    }
+    .stat-k { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .5px; }
+    .stat-v { font-family: var(--mono); font-weight: 700; font-size: 12.5px; color: var(--text); }
+
+    .vp-anim-bar {
+      position: absolute; bottom: 12px; right: 12px; background: rgba(18,24,33,.88); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 9px; padding: 6px 10px; display: none; align-items: center; gap: 8px;
+    }
+    .vp-anim-bar.show { display: flex; }
+
+    .drop-hint {
+      position: absolute; inset: 16px; border: 2px dashed var(--blue); border-radius: 14px;
+      background: rgba(31,111,235,.12); display: none; align-items: center; justify-content: center;
+      font-size: 18px; font-weight: 800; color: #fff; pointer-events: none; z-index: 20;
+    }
+    .drop-hint.show { display: flex; }
+
+    /* Console */
+    .console {
+      background: #090d12; border-top: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0;
+    }
+    .console-head {
+      display: flex; align-items: center; justify-content: space-between; padding: 6px 12px;
+      background: var(--panel); border-bottom: 1px solid var(--border); font-size: 11.5px;
+    }
+    .console-cmd { font-family: var(--mono); color: var(--blue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 65%; }
+    .console-body {
+      flex: 1; overflow-y: auto; padding: 8px 12px; font-family: var(--mono); font-size: 11.5px;
+      line-height: 1.5; white-space: pre-wrap; word-break: break-word; color: #c9d1d9; margin: 0;
+    }
+    .log-err { color: #ff7b72; }
+    .log-sys { color: #7ee787; }
+    .cost-pill { font-size: 11px; color: #f0b72f; background: rgba(210,153,34,.14); border: 1px solid rgba(210,153,34,.35); padding: 2px 7px; border-radius: 6px; font-weight: 700; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>charpipe Studio</span>
+      <span class="tag">5-Stage 3D Pipeline</span>
+    </div>
+    <div class="top-actions">
+      <button id="doctor-pill" class="pill-btn" onclick="switchTab('doctor')">Checking env...</button>
+      <button id="lang-btn" class="pill-btn" onclick="toggleLang()">中文 / EN</button>
+      <a class="pill-btn ok" href="https://senk.dev" target="_blank" rel="noreferrer">Live Showcase ↗ senk.dev</a>
+      <a class="pill-btn" href="https://github.com/bakboem/ai-3d-character-pipeline" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+  </header>
+
+  <!-- Left Workbench Sidebar -->
+  <aside class="sidebar">
+    <nav class="tabs">
+      <button class="tab active" data-tab="doctor" onclick="switchTab('doctor')" data-i18n="tab_doctor">Doctor</button>
+      <button class="tab" data-tab="s1" onclick="switchTab('s1')">S1 Codex</button>
+      <button class="tab" data-tab="s2" onclick="switchTab('s2')">S2 Tripo</button>
+      <button class="tab" data-tab="s3" onclick="switchTab('s3')">S3 Refine</button>
+      <button class="tab" data-tab="s4" onclick="switchTab('s4')">S4 Mixamo</button>
+      <button class="tab" data-tab="s5" onclick="switchTab('s5')">S5 Repair</button>
+    </nav>
+
+    <!-- Tab 0: Doctor & Demo -->
+    <section id="pane-doctor" class="pane active">
+      <div class="card">
+        <div class="card-title">
+          <span data-i18n="quick_demo_title">Zero-Cost Quick Verification</span>
+          <span class="tag">$0 / 0 cr</span>
+        </div>
+        <div class="muted" data-i18n="quick_demo_desc">
+          Runs a full dry-run across Stage 1 (Codex) & Stage 2 (Tripo MCP) using the bundled sample character without spending any credits.
+        </div>
+        <div class="row">
+          <button class="btn primary" onclick="runAction('demo', {})" data-i18n="btn_run_demo">Run Zero-Cost Demo</button>
+          <button class="btn" onclick="loadDoctor()" data-i18n="btn_recheck">Recheck Env</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span data-i18n="env_checks_title">Local Environment Doctor</span>
+          <span id="doctor-platform" class="tag">—</span>
+        </div>
+        <div id="doctor-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+    </section>
+
+    <!-- Tab 1: Stage 1 Codex -->
+    <section id="pane-s1" class="pane">
+      <div class="card">
+        <div class="card-title">
+          <span data-i18n="s1_views_title">4-View Orthographic Preview</span>
+          <select id="viewset-select" style="width:auto;max-width:170px;padding:3px 6px;" onchange="renderViewSet()"></select>
+        </div>
+        <div id="view-grid" class="view-grid"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span data-i18n="s1_gen_title">Codex CLI Concept Generator</span><span class="tag">$0 API</span></div>
+        <label>Prompt Template
+          <select id="s1-prompt"></select>
+        </label>
+        <label>Output PNG Path
+          <input id="s1-out" type="text" value="workspace/concepts/hero_01/front.png" />
+        </label>
+        <label>Reference Image (optional)
+          <input id="s1-ref" type="text" placeholder="e.g. examples/sample-character/front.png" />
+        </label>
+        <label class="check-row"><input id="s1-yes" type="checkbox" /> <span data-i18n="chk_exec_codex">Execute (--yes, uses ChatGPT subscription quota)</span></label>
+        <button class="btn blue" onclick="runStage1()" data-i18n="btn_run_s1">Run Stage 1 Concept</button>
+      </div>
+    </section>
+
+    <!-- Tab 2: Stage 2 Tripo MCP -->
+    <section id="pane-s2" class="pane">
+      <div class="card">
+        <div class="card-title">
+          <span>Tripo Studio MCP (Nexus v2)</span>
+          <span class="cost-pill">~130 cr · ~86s</span>
+        </div>
+        <div class="muted" data-i18n="s2_desc">
+          2-step headless flow: smart_mesh Nexus v2 (20K tris + 4K texture) → Mixamo biped auto-rig → GLB delivery check.
+        </div>
+        <label>Asset Name
+          <input id="s2-name" type="text" value="sample_ranger" />
+        </label>
+        <label>Input 4-View Folder
+          <input id="s2-in" type="text" value="examples/sample-character" />
+        </label>
+        <label>Output Folder
+          <input id="s2-out" type="text" value="workspace/tripo/sample_ranger" />
+        </label>
+        <div class="row">
+          <label>Face Limit
+            <input id="s2-faces" type="number" value="20000" />
+          </label>
+        </div>
+        <label class="check-row"><input id="s2-norig" type="checkbox" /> Skip auto-rig (--no-rig, for static props)</label>
+        <label class="check-row"><input id="s2-yes" type="checkbox" /> <span data-i18n="chk_exec_tripo">Execute (--yes, spends ~130 Tripo credits)</span></label>
+        <button class="btn primary" onclick="runStage2()" data-i18n="btn_run_s2">Run Tripo MCP Pipeline</button>
+      </div>
+    </section>
+
+    <!-- Tab 3: Stage 3 Blender Refine -->
+    <section id="pane-s3" class="pane">
+      <div class="card">
+        <div class="card-title"><span>Blender Refine & GLB Optimizer</span><span class="tag">Local / Free</span></div>
+        <div class="muted" data-i18n="s3_desc">
+          Runs face_rig → refine_body → torso_weights → process (meshopt/KTX2) → align_feet → [align_bones + sockets] → add_root.
+        </div>
+        <label>Input Rigged GLB (Stage 2 output)
+          <input id="s3-in" type="text" value="workspace/tripo/sample_ranger/output/sample_ranger_rig.glb" />
+        </label>
+        <label>Output Game GLB
+          <input id="s3-out" type="text" value="workspace/models/sample_ranger.glb" />
+        </label>
+        <label>Optional Base Character GLB (for &lt;0.5° outfit alignment)
+          <input id="s3-base" type="text" placeholder="leave empty for base character" />
+        </label>
+        <div class="row">
+          <label>Texture px
+            <select id="s3-tex">
+              <option value="2048" selected>2048</option>
+              <option value="1024">1024</option>
+              <option value="4096">4096</option>
+            </select>
+          </label>
+        </div>
+        <label class="check-row"><input id="s3-noktx2" type="checkbox" /> Use WebP instead of KTX2 (--no-ktx2)</label>
+        <label class="check-row"><input id="s3-pbr" type="checkbox" /> Keep PBR normals (--pbr)</label>
+        <button class="btn primary" onclick="runStage3()" data-i18n="btn_run_s3">Run Stage 3 Refine</button>
+      </div>
+    </section>
+
+    <!-- Tab 4: Stage 4 Mixamo -->
+    <section id="pane-s4" class="pane">
+      <div class="card">
+        <div class="card-title"><span>1. Export Mixamo-Ready FBX</span><span class="tag">Blender</span></div>
+        <label>Input Character GLB
+          <input id="s4-in" type="text" value="workspace/models/sample_ranger.glb" />
+        </label>
+        <label>Output FBX Path
+          <input id="s4-out" type="text" value="workspace/mixamo/upload/sample_ranger.fbx" />
+        </label>
+        <button class="btn blue" onclick="runStage4Fbx()">Convert GLB → FBX</button>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>2. Rate-Limit-Safe Mixamo Downloader</span><span class="tag">30s Throttle</span></div>
+        <div class="muted" data-i18n="s4_desc">
+          Paste stage4-mixamo/mixamo_page.js into DevTools Console on your logged-in mixamo.com tab to batch-download MotionPacks safely.
+        </div>
+        <button id="copy-mixamo-btn" class="btn" onclick="copyMixamoHelper()">Copy mixamo_page.js to Clipboard</button>
+      </div>
+    </section>
+
+    <!-- Tab 5: Stage 5 Motion Repair -->
+    <section id="pane-s5" class="pane">
+      <div class="card">
+        <div class="card-title"><span>Motion Repair Quick Actions</span><span class="tag">19 CLI Tools</span></div>
+        <label>Animation Library GLB
+          <input id="s5-lib" type="text" value="workspace/animations/combat.glb" />
+        </label>
+        <label>Clip Name(s) (comma-separated, for in-place)
+          <input id="s5-clips" type="text" placeholder="attack_slash__hero_01" />
+        </label>
+        <label class="check-row"><input id="s5-yes" type="checkbox" /> Apply changes (unchecked = dry-run)</label>
+        <div class="row">
+          <button class="btn blue" onclick="runStage5('motion-in-place')">Strip In-Place</button>
+          <button class="btn" onclick="runStage5('motion-strip-fingers')">Strip Fingers</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>Drag & Drop 3D Inspection</span></div>
+        <div class="muted" data-i18n="s5_tip">
+          Drag any character .glb onto the 3D viewport on the right, then load an animation library .glb using the "+ Load Anim" button to inspect foot grounding, bone alignment, and wrist angles in real time.
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Center Interactive Three.js 3D Viewport -->
+  <main class="viewport-wrap" id="drop-zone">
+    <canvas id="three-canvas"></canvas>
+    <div id="drop-hint" class="drop-hint">Drop .GLB character or animation file to inspect</div>
+
+    <div class="vp-toolbar">
+      <div class="vp-group">
+        <select id="glb-select" class="vp-select" onchange="loadSelectedGlb()"></select>
+        <label class="vp-btn" style="display:inline-flex;align-items:center;cursor:pointer;">
+          + Open GLB
+          <input id="glb-file-input" type="file" accept=".glb,.gltf" style="display:none;" onchange="handleFileInput(event, false)" />
+        </label>
+        <label class="vp-btn" style="display:inline-flex;align-items:center;cursor:pointer;">
+          + Load Anim
+          <input id="anim-file-input" type="file" accept=".glb,.gltf" style="display:none;" onchange="handleFileInput(event, true)" />
+        </label>
+      </div>
+      <div class="vp-group">
+        <button id="btn-wire" class="vp-btn" onclick="toggleWireframe()">Wireframe</button>
+        <button id="btn-skel" class="vp-btn on" onclick="toggleSkeleton()">Skeleton</button>
+        <button id="btn-sock" class="vp-btn on" onclick="toggleSockets()">Sockets</button>
+        <button id="btn-grid" class="vp-btn on" onclick="toggleGrid()">Grid</button>
+        <button id="btn-spin" class="vp-btn" onclick="toggleSpin()">Spin</button>
+        <button class="vp-btn" onclick="resetCamera()">Reset</button>
+      </div>
+    </div>
+
+    <div class="vp-telemetry">
+      <div><div class="stat-k">Model</div><div id="st-name" class="stat-v">—</div></div>
+      <div><div class="stat-k">Triangles</div><div id="st-tris" class="stat-v">0</div></div>
+      <div><div class="stat-k">Mixamo Bones</div><div id="st-bones" class="stat-v">0</div></div>
+      <div><div class="stat-k">Sockets</div><div id="st-socks" class="stat-v">0</div></div>
+      <div><div class="stat-k">Height</div><div id="st-height" class="stat-v">—</div></div>
+    </div>
+
+    <div id="anim-bar" class="vp-anim-bar">
+      <select id="clip-select" class="vp-select" style="max-width:180px;" onchange="playSelectedClip()"></select>
+      <button id="btn-play" class="vp-btn on" onclick="togglePlay()">Pause</button>
+      <select id="speed-select" class="vp-select" style="width:68px;" onchange="updateSpeed()">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1.0×</option>
+        <option value="1.26">1.26×</option>
+        <option value="1.5">1.5×</option>
+      </select>
+    </div>
+  </main>
+
+  <!-- Bottom Live Streaming Console -->
+  <section class="console">
+    <div class="console-head">
+      <span id="console-cmd" class="console-cmd">Ready — click "Run Zero-Cost Demo" or drag a .glb into the 3D viewport</span>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span id="console-status" class="tag">IDLE</span>
+        <button id="btn-stop" class="pill-btn" style="display:none;padding:2px 8px;" onclick="stopJob()">Stop</button>
+        <button class="pill-btn" style="padding:2px 8px;" onclick="clearConsole()">Clear</button>
+      </div>
+    </div>
+    <pre id="console-body" class="console-body"></pre>
+  </section>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from '/vendor/meshoptimizer/meshopt_decoder.mjs';
+
+// ---------- Bilingual i18n ----------
+const I18N = {
+  en: {
+    tab_doctor: 'Doctor',
+    quick_demo_title: 'Zero-Cost Quick Verification',
+    quick_demo_desc: 'Runs a full dry-run across Stage 1 (Codex) & Stage 2 (Tripo MCP) using the bundled sample character without spending any credits.',
+    btn_run_demo: 'Run Zero-Cost Demo',
+    btn_recheck: 'Recheck Env',
+    env_checks_title: 'Local Environment Doctor',
+    s1_views_title: '4-View Orthographic Preview',
+    s1_gen_title: 'Codex CLI Concept Generator',
+    chk_exec_codex: 'Execute (--yes, uses ChatGPT subscription quota)',
+    btn_run_s1: 'Run Stage 1 Concept',
+    s2_desc: '2-step headless flow: smart_mesh Nexus v2 (20K tris + 4K texture) → Mixamo biped auto-rig → GLB delivery check.',
+    chk_exec_tripo: 'Execute (--yes, spends ~130 Tripo credits)',
+    btn_run_s2: 'Run Tripo MCP Pipeline',
+    s3_desc: 'Runs face_rig → refine_body → torso_weights → process (meshopt/KTX2) → align_feet → [align_bones + sockets] → add_root.',
+    btn_run_s3: 'Run Stage 3 Refine',
+    s4_desc: 'Paste stage4-mixamo/mixamo_page.js into DevTools Console on your logged-in mixamo.com tab to batch-download MotionPacks safely.',
+    s5_tip: 'Drag any character .glb onto the 3D viewport on the right, then load an animation library .glb using "+ Load Anim" to inspect foot grounding, bone alignment, and wrist angles in real time.',
+  },
+  zh: {
+    tab_doctor: '环境体检',
+    quick_demo_title: '零积分快速跑通验证',
+    quick_demo_desc: '使用自带的四视图示例角色完整演练 Stage 1（Codex）与 Stage 2（Tripo MCP），0 额度、0 积分消耗。',
+    btn_run_demo: '运行零成本 Demo',
+    btn_recheck: '重新体检',
+    env_checks_title: '本机环境依赖体检',
+    s1_views_title: '正交四视图预览',
+    s1_gen_title: 'Codex CLI 概念出图',
+    chk_exec_codex: '正式执行（--yes，消耗 ChatGPT 订阅额度）',
+    btn_run_s1: '运行阶段 1 出图',
+    s2_desc: '两步无头建模：smart_mesh Nexus v2（2 万面 + 4K 贴图）→ Mixamo 人形绑骨 → GLB 收货质检。',
+    chk_exec_tripo: '正式执行（--yes，约消耗 130 Tripo 积分）',
+    btn_run_s2: '运行 Tripo MCP 建构',
+    s3_desc: '一键串行：face_rig → refine_body → torso_weights → process（meshopt/KTX2）→ 脚掌对齐 → 补 Root。',
+    btn_run_s3: '运行阶段 3 Blender 精修',
+    s4_desc: '在已登录的 mixamo.com 网页控制台粘贴 mixamo_page.js，带 30 秒限流间隔批量下载动作包。',
+    s5_tip: '把任意角色 .glb 拖进右侧 3D 视口，再用 "+ Load Anim" 加载动作库 .glb，即可实时检视贴地、骨骼和手腕角度。',
+  },
+};
+
+let lang = (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+function applyLang() {
+  for (const el of document.querySelectorAll('[data-i18n]')) {
+    const k = el.getAttribute('data-i18n');
+    if (I18N[lang][k]) el.textContent = I18N[lang][k];
+  }
+}
+window.toggleLang = () => { lang = lang === 'en' ? 'zh' : 'en'; applyLang(); };
+applyLang();
+
+window.switchTab = (id) => {
+  for (const b of document.querySelectorAll('.tab')) b.classList.toggle('active', b.dataset.tab === id);
+  for (const p of document.querySelectorAll('.pane')) p.classList.toggle('active', p.id === `pane-${id}`);
+};
+
+// ---------- Three.js 3D Studio Viewport ----------
+const canvas = document.getElementById('three-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 100);
+camera.position.set(0, 1.0, 2.6);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.target.set(0, 0.65, 0);
+
+// Studio 3-point lighting
+scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.35));
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
+keyLight.position.set(2.5, 4, 3);
+scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.1);
+rimLight.position.set(-2.5, 2.5, -3);
+scene.add(rimLight);
+
+const grid = new THREE.GridHelper(4, 20, 0x3b82f6, 0x253041);
+scene.add(grid);
+
+const ktx2Loader = new KTX2Loader().setTranscoderPath('/vendor/three/examples/jsm/libs/basis/').detectSupport(renderer);
+const gltfLoader = new GLTFLoader();
+gltfLoader.setKTX2Loader(ktx2Loader);
+gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+
+let activeRoot = null;
+let skelHelper = null;
+let wireGroup = new THREE.Group();
+let socketGroup = new THREE.Group();
+scene.add(wireGroup, socketGroup);
+
+let mixer = null;
+let activeClips = [];
+let activeAction = null;
+let isPlaying = true;
+let showWire = false;
+let showSkel = true;
+let showSock = true;
+let autoSpin = false;
+
+const wireMat = new THREE.MeshBasicMaterial({ color: 0x3fb950, wireframe: true, transparent: true, opacity: 0.45 });
+
+function clearModel() {
+  if (activeRoot) { scene.remove(activeRoot); activeRoot = null; }
+  if (skelHelper) { scene.remove(skelHelper); skelHelper = null; }
+  wireGroup.clear();
+  socketGroup.clear();
+  if (mixer) { mixer.stopAllAction(); mixer = null; }
+  activeClips = [];
+  activeAction = null;
+  document.getElementById('anim-bar').classList.remove('show');
+}
+
+function inspectLoadedGltf(gltf, label) {
+  clearModel();
+  activeRoot = gltf.scene;
+  scene.add(activeRoot);
+
+  let tris = 0;
+  let boneCount = 0;
+  let socketCount = 0;
+  const boneNames = new Set();
+
+  activeRoot.traverse((obj) => {
+    if (obj.isBone) { boneCount++; boneNames.add(obj.name); }
+    if (obj.name && obj.name.startsWith('socket_')) {
+      socketCount++;
+      const axes = new THREE.AxesHelper(0.09);
+      obj.add(axes);
+      axes.userData.isSocketGizmo = true;
+      axes.visible = showSock;
+    }
+    if (obj.isMesh && obj.geometry) {
+      const geo = obj.geometry;
+      const count = geo.index ? geo.index.count : (geo.attributes.position?.count ?? 0);
+      tris += Math.floor(count / 3);
+
+      // Wireframe clone overlay
+      const wm = obj.isSkinnedMesh ? new THREE.SkinnedMesh(geo, wireMat) : new THREE.Mesh(geo, wireMat);
+      if (obj.isSkinnedMesh) wm.bind(obj.skeleton, obj.bindMatrix);
+      wm.visible = showWire;
+      wm.userData.isWireOverlay = true;
+      obj.add(wm);
+    }
+  });
+
+  if (boneCount > 0 || activeRoot.children.length > 0) {
+    skelHelper = new THREE.SkeletonHelper(activeRoot);
+    skelHelper.visible = showSkel;
+    scene.add(skelHelper);
+  }
+
+  // Fit camera nicely
+  const box = new THREE.Box3().setFromObject(activeRoot);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const h = Math.max(size.y, 0.2);
+  controls.target.copy(center);
+  camera.position.set(center.x, center.y + h * 0.12, center.z + Math.max(h * 2.1, 1.4));
+  controls.update();
+
+  document.getElementById('st-name').textContent = label;
+  document.getElementById('st-tris').textContent = tris.toLocaleString();
+  document.getElementById('st-bones').textContent = String(boneCount || boneNames.size);
+  document.getElementById('st-socks').textContent = String(socketCount);
+  document.getElementById('st-height').textContent = size.y > 0.001 ? `${size.y.toFixed(2)} m` : 'skeleton';
+
+  if (gltf.animations && gltf.animations.length > 0) {
+    attachClips(gltf.animations);
+  }
+}
+
+function attachClips(clips) {
+  if (!activeRoot || !clips.length) return;
+  activeClips = clips;
+  mixer = new THREE.AnimationMixer(activeRoot);
+  const sel = document.getElementById('clip-select');
+  sel.innerHTML = clips.map((c, i) => `<option value="${i}">${c.name || 'clip_' + i} (${c.duration.toFixed(2)}s)</option>`).join('');
+  document.getElementById('anim-bar').classList.add('show');
+  window.playSelectedClip();
+}
+
+window.playSelectedClip = () => {
+  if (!mixer || !activeClips.length) return;
+  const idx = Number(document.getElementById('clip-select').value) || 0;
+  mixer.stopAllAction();
+  activeAction = mixer.clipAction(activeClips[idx]);
+  activeAction.timeScale = Number(document.getElementById('speed-select').value) || 1;
+  activeAction.play();
+  isPlaying = true;
+  document.getElementById('btn-play').textContent = 'Pause';
+};
+
+window.togglePlay = () => {
+  if (!activeAction) return;
+  isPlaying = !isPlaying;
+  activeAction.paused = !isPlaying;
+  document.getElementById('btn-play').textContent = isPlaying ? 'Pause' : 'Play';
+};
+window.updateSpeed = () => {
+  if (activeAction) activeAction.timeScale = Number(document.getElementById('speed-select').value) || 1;
+};
+
+window.toggleWireframe = () => {
+  showWire = !showWire;
+  document.getElementById('btn-wire').classList.toggle('on', showWire);
+  activeRoot?.traverse((o) => { if (o.userData.isWireOverlay) o.visible = showWire; });
+};
+window.toggleSkeleton = () => {
+  showSkel = !showSkel;
+  document.getElementById('btn-skel').classList.toggle('on', showSkel);
+  if (skelHelper) skelHelper.visible = showSkel;
+};
+window.toggleSockets = () => {
+  showSock = !showSock;
+  document.getElementById('btn-sock').classList.toggle('on', showSock);
+  activeRoot?.traverse((o) => { if (o.userData.isSocketGizmo) o.visible = showSock; });
+};
+window.toggleGrid = () => {
+  grid.visible = !grid.visible;
+  document.getElementById('btn-grid').classList.toggle('on', grid.visible);
+};
+window.toggleSpin = () => {
+  autoSpin = !autoSpin;
+  document.getElementById('btn-spin').classList.toggle('on', autoSpin);
+};
+window.resetCamera = () => {
+  if (!activeRoot) return;
+  const box = new THREE.Box3().setFromObject(activeRoot);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  controls.target.copy(center);
+  camera.position.set(center.x, center.y + Math.max(size.y, 0.2) * 0.12, center.z + Math.max(size.y * 2.1, 1.4));
+  controls.update();
+};
+
+async function loadGlbUrl(url, label, animOnly = false) {
+  try {
+    const gltf = await gltfLoader.loadAsync(url);
+    if (animOnly) attachClips(gltf.animations);
+    else inspectLoadedGltf(gltf, label);
+  } catch (err) {
+    appendLog(`[viewer error] ${err.message || err}\n`, 'stderr');
+  }
+}
+
+window.loadSelectedGlb = () => {
+  const sel = document.getElementById('glb-select');
+  if (sel.value) loadGlbUrl(sel.value, sel.options[sel.selectedIndex].text.split(' (')[0]);
+};
+
+window.handleFileInput = (ev, animOnly) => {
+  const file = ev.target.files?.[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  loadGlbUrl(url, file.name, animOnly);
+  ev.target.value = '';
+};
+
+// Drag & Drop support
+const dropZone = document.getElementById('drop-zone');
+const dropHint = document.getElementById('drop-hint');
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropHint.classList.add('show'); });
+dropZone.addEventListener('dragleave', () => dropHint.classList.remove('show'));
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropHint.classList.remove('show');
+  const file = e.dataTransfer?.files?.[0];
+  if (file && /\.(glb|gltf)$/i.test(file.name)) {
+    loadGlbUrl(URL.createObjectURL(file), file.name, false);
+  }
+});
+
+// Resize & Render loop
+const clock = new THREE.Clock();
+function resize() {
+  const rect = dropZone.getBoundingClientRect();
+  renderer.setSize(rect.width, rect.height, false);
+  camera.aspect = rect.width / Math.max(rect.height, 1);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+(function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (mixer && isPlaying) mixer.update(dt);
+  if (autoSpin && activeRoot) activeRoot.rotation.y += dt * 0.65;
+  controls.update();
+  renderer.render(scene, camera);
+})();
+
+// ---------- Backend APIs: Doctor, Assets, SSE Runner ----------
+let assetCache = { viewSets: [], glbs: [], prompts: [] };
+let currentJobId = null;
+let activeEventSource = null;
+
+window.loadDoctor = async () => {
+  const pill = document.getElementById('doctor-pill');
+  pill.textContent = 'Checking env...';
+  const res = await fetch('/api/doctor').then((r) => r.json());
+  document.getElementById('doctor-platform').textContent = res.platform;
+  const okCount = res.checks.filter((c) => c.ok).length;
+  pill.textContent = `Doctor: ${okCount}/${res.checks.length} OK`;
+  pill.className = `pill-btn ${okCount === res.checks.length ? 'ok' : 'warn'}`;
+  const list = document.getElementById('doctor-list');
+  list.innerHTML = res.checks.map((c) => `
+    <div class="doc-item">
+      <span class="dot ${c.ok ? 'ok' : 'miss'}"></span>
+      <div class="doc-meta">
+        <div class="doc-name">${c.label}</div>
+        <div class="doc-out">${c.output.replace(/</g, '&lt;')}</div>
+      </div>
+    </div>
+  `).join('');
+};
+
+async function loadAssets() {
+  assetCache = await fetch('/api/assets').then((r) => r.json());
+  const vsSel = document.getElementById('viewset-select');
+  vsSel.innerHTML = assetCache.viewSets.map((v, i) => `<option value="${i}">${v.name}</option>`).join('');
+  window.renderViewSet();
+
+  const pSel = document.getElementById('s1-prompt');
+  pSel.innerHTML = assetCache.prompts.map((p) => `<option value="${p}">${p}</option>`).join('');
+
+  const gSel = document.getElementById('glb-select');
+  gSel.innerHTML = assetCache.glbs.map((g) => `<option value="${g.url}">${g.name} (${(g.bytes / 1024).toFixed(0)} KB)</option>`).join('');
+  if (assetCache.glbs.length > 0 && !activeRoot) {
+    loadGlbUrl(assetCache.glbs[0].url, assetCache.glbs[0].name);
+  }
+}
+
+window.renderViewSet = () => {
+  const idx = Number(document.getElementById('viewset-select').value) || 0;
+  const set = assetCache.viewSets[idx];
+  const gridEl = document.getElementById('view-grid');
+  if (!set) { gridEl.innerHTML = '<div class="muted">No 4-view sets found.</div>'; return; }
+  gridEl.innerHTML = set.views.map((v) => `
+    <a class="view-cell" href="${v.url}" target="_blank" title="Open ${v.view}.png">
+      <img src="${v.url}" alt="${v.view}" />
+      <span class="view-badge">${v.view}</span>
+    </a>
+  `).join('');
+};
+
+function appendLog(text, kind = 'stdout') {
+  const body = document.getElementById('console-body');
+  const span = document.createElement('span');
+  if (kind === 'stderr') span.className = 'log-err';
+  if (kind === 'sys') span.className = 'log-sys';
+  span.textContent = text;
+  body.appendChild(span);
+  body.scrollTop = body.scrollHeight;
+}
+window.clearConsole = () => { document.getElementById('console-body').textContent = ''; };
+
+window.runAction = async (action, params) => {
+  if (activeEventSource) { activeEventSource.close(); activeEventSource = null; }
+  const st = document.getElementById('console-status');
+  const stopBtn = document.getElementById('btn-stop');
+  st.textContent = 'RUNNING';
+  stopBtn.style.display = 'inline-flex';
+
+  const res = await fetch('/api/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, params }),
+  }).then((r) => r.json());
+
+  if (res.error) {
+    st.textContent = 'ERROR';
+    stopBtn.style.display = 'none';
+    appendLog(`[error] ${res.error}\n`, 'stderr');
+    return;
+  }
+
+  currentJobId = res.id;
+  document.getElementById('console-cmd').textContent = `$ ${res.command}`;
+  appendLog(`\n$ ${res.command}\n`, 'sys');
+
+  const es = new EventSource(`/api/stream/${res.id}`);
+  activeEventSource = es;
+  es.addEventListener('log', (e) => {
+    const d = JSON.parse(e.data);
+    appendLog(d.text, d.stream);
+  });
+  es.addEventListener('done', (e) => {
+    const d = JSON.parse(e.data);
+    st.textContent = d.exitCode === 0 ? 'DONE (0)' : `FAIL (${d.exitCode})`;
+    stopBtn.style.display = 'none';
+    es.close();
+    activeEventSource = null;
+    loadAssets();
+  });
+};
+
+window.stopJob = async () => {
+  if (!currentJobId) return;
+  await fetch(`/api/kill/${currentJobId}`, { method: 'POST' });
+  appendLog('\n[stopped by user]\n', 'stderr');
+};
+
+window.runStage1 = () => window.runAction('concept-gen', {
+  prompt: document.getElementById('s1-prompt').value,
+  out: document.getElementById('s1-out').value,
+  ref: document.getElementById('s1-ref').value.trim(),
+  yes: document.getElementById('s1-yes').checked,
+});
+window.runStage2 = () => window.runAction('tripo-mcp', {
+  name: document.getElementById('s2-name').value.trim(),
+  inputDir: document.getElementById('s2-in').value.trim(),
+  outDir: document.getElementById('s2-out').value.trim(),
+  faceLimit: Number(document.getElementById('s2-faces').value) || 20000,
+  noRig: document.getElementById('s2-norig').checked,
+  yes: document.getElementById('s2-yes').checked,
+});
+window.runStage3 = () => window.runAction('refine-all', {
+  input: document.getElementById('s3-in').value.trim(),
+  output: document.getElementById('s3-out').value.trim(),
+  base: document.getElementById('s3-base').value.trim(),
+  texturePx: Number(document.getElementById('s3-tex').value) || 2048,
+  noKtx2: document.getElementById('s3-noktx2').checked,
+  pbr: document.getElementById('s3-pbr').checked,
+});
+window.runStage4Fbx = () => window.runAction('mixamo-to-fbx', {
+  input: document.getElementById('s4-in').value.trim(),
+  output: document.getElementById('s4-out').value.trim(),
+});
+window.runStage5 = (action) => window.runAction(action, {
+  lib: document.getElementById('s5-lib').value.trim(),
+  clips: document.getElementById('s5-clips').value.trim(),
+  yes: document.getElementById('s5-yes').checked,
+});
+window.copyMixamoHelper = async () => {
+  const { code } = await fetch('/api/mixamo-snippet').then((r) => r.json());
+  await navigator.clipboard.writeText(code);
+  const btn = document.getElementById('copy-mixamo-btn');
+  btn.textContent = 'Copied! Paste into mixamo.com Console';
+  setTimeout(() => { btn.textContent = 'Copy mixamo_page.js to Clipboard'; }, 2500);
+};
+
+loadDoctor();
+loadAssets();
+</script>
+</body>
+</html>

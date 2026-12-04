@@ -1,0 +1,7 @@
+# Example Mixamo clip mapping file for `charpipe mixamo bake`
+# Format: <pack_name_or_single>|<fbx_stem>|<target_clip_name>
+Pro Melee Axe Pack|standing idle 01|axe_idle
+Pro Melee Axe Pack|standing walk forward|axe_walk
+Pro Melee Axe Pack|standing run forward|axe_run
+Pro Melee Axe Pack|standing melee attack horizontal|axe_attack
+single|Standing Draw Arrow|bow_draw
