@@ -13,7 +13,13 @@ import { copyFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { REPO_ROOT, loadConfig, resolveBlender } from '../lib/config.mjs';
-import { VALID_CHECK_IDS, inspectEnvironment, runSetupCommand } from '../lib/env.mjs';
+import { VALID_CHECK_IDS, runSetupCommand } from '../lib/env.mjs';
+import { runDoctor } from '../lib/doctor.mjs';
+import { runDemo } from '../lib/demo.mjs';
+import { runQa } from '../lib/qa.mjs';
+import { runPipeline } from '../lib/pipeline-run.mjs';
+import { runMixamoGate } from '../lib/human-gate.mjs';
+import { runMotionTool } from '../lib/motion-tools.mjs';
 
 const [, , group, sub, ...rest] = process.argv;
 
@@ -39,9 +45,11 @@ function printHelp() {
 
 Usage:
   charpipe ui [--port 4173]             Launch local Web Studio (5-stage workbench + Three.js 3D viewer)
-  charpipe doctor                       Check core tools (node, python3, blender, basisu) & detected AI agents/MCP hosts
+  charpipe doctor [--json] [--ci]       Check core tools; exit 1 if required deps missing (Blender unless --ci)
   charpipe setup [--yes] [--core-only]  Show or auto-install missing tools (supports --only <id,...>)
-  charpipe demo                         Run a zero-cost end-to-end dry-run using examples/sample-character/
+  charpipe demo                         Zero-cost dry-run + QA of examples/sample-character/ (no Mixamo clips)
+  charpipe qa [--json] <glb...>         Validate a finished GLB (tris, Mixamo bones, sockets, textures, clips)
+  charpipe run --name <char> [--from S] [--to S]   Orchestrate stages (default dry-run; paid steps never auto-run)
   charpipe init                         Create pipeline.config.json in current directory
 
   Stage 1 — Concept Generation (Any Agent · Codex CLI Recommended):
@@ -81,6 +89,7 @@ Usage:
     charpipe mixamo bake-one [args...]  Bake FBX clips onto a single character GLB (Blender)
     charpipe mixamo merge [args...]     Merge baked GLBs into a skeleton-only animation library
     charpipe mixamo preview [args...]   Render side-by-side comparison preview videos
+    charpipe mixamo gate --name <char>  HUMAN_GATE checklist (upload / Auto-Rigger / download); --complete to clear
 
   Stage 5 — Motion Repair & QA:
     charpipe motion foot-ground [args]  Lift sunken feet above ground (Blender)
@@ -128,35 +137,15 @@ if (group === 'init') {
 }
 
 if (group === 'doctor') {
-  const env = inspectEnvironment(config, configPath);
-  console.log(`Platform: ${env.platform}`);
-  console.log(`Config:   ${env.configPath ?? '(using defaults; run "charpipe init" to customize)'}`);
-  console.log(`Core:     ${env.coreOkCount}/${env.coreTotalCount} ready  |  Detected Agent CLIs: ${env.detectedAgents.length ? env.detectedAgents.join(', ') : 'none (manual/IDE agent mode supported)'}\n`);
-  console.log('Core Pipeline Dependencies:');
-  for (const c of env.checks.filter((x) => x.group === 'core')) {
-    const tag = c.ok ? 'OK  ' : c.optional ? 'OPT ' : 'MISS';
-    console.log(`  [${tag}] ${c.id.padEnd(13)} ${c.output}`);
-  }
-  console.log('\nAI Agent & MCP Backends (Any Agent Compatible — Codex & Claude are Recommended Presets):');
-  for (const c of env.checks.filter((x) => x.group === 'agent')) {
-    const tag = c.ok ? 'OK  ' : c.recommended ? 'REC ' : 'OPT ';
-    console.log(`  [${tag}] ${c.id.padEnd(13)} ${c.output}`);
-  }
-  if (env.missingCount > 0) {
-    console.log('\nQuick setup:');
-    console.log('  Preview install commands:  node bin/charpipe.mjs setup');
-    if (env.autoFixableCount > 0) {
-      console.log('  Auto-install missing:      node bin/charpipe.mjs setup --yes');
-      console.log('  Core tools only (no CLI):  node bin/charpipe.mjs setup --yes --core-only');
-    }
-  }
-  if (!resolveBlender(config)) {
-    console.log('\nTip (Blender override):');
-    console.log('  macOS:   export BLENDER_BIN=/Applications/Blender.app/Contents/MacOS/Blender');
-    console.log('  Windows: $env:BLENDER_BIN="C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe"');
-    console.log('  Linux:   export BLENDER_BIN=/usr/bin/blender');
-  }
-  process.exit(0);
+  process.exit(runDoctor({ config, configPath, argv: [sub, ...rest].filter(Boolean) }));
+}
+
+if (group === 'qa') {
+  process.exit(runQa([sub, ...rest].filter(Boolean)));
+}
+
+if (group === 'run') {
+  process.exit(runPipeline({ config, configPath, argv: [sub, ...rest].filter(Boolean) }));
 }
 
 if (group === 'setup') {
@@ -187,48 +176,7 @@ if (group === 'setup') {
 }
 
 if (group === 'demo') {
-  const sampleDir = resolve(REPO_ROOT, 'examples/sample-character');
-  const promptFile = resolve(REPO_ROOT, 'prompts/multiview/character_front.md');
-  const skeletonGlb = resolve(REPO_ROOT, 'stage4-mixamo/biped_skeleton.glb');
-  console.log('=== charpipe demo — Zero-Cost End-to-End Dry-Run ===\n');
-
-  console.log('[Step 1/4] Checking bundled sample character & canonical skeleton...');
-  for (const rel of ['front.png', 'left.png', 'back.png', 'right.png', 'clips.map', 'sample_ranger.glb', 'sample_ranger_motion.glb']) {
-    const p = resolve(sampleDir, rel);
-    if (!existsSync(p)) {
-      console.error(`Missing sample file: ${p}`);
-      process.exit(1);
-    }
-  }
-  if (!existsSync(skeletonGlb)) {
-    console.error(`Missing skeleton: ${skeletonGlb}`);
-    process.exit(1);
-  }
-  console.log('  [OK] examples/sample-character/{front,left,back,right}.png + clips.map');
-  console.log('  [OK] examples/sample-character/sample_ranger.glb + sample_ranger_motion.glb (3D + motion preview)');
-  console.log('  [OK] stage4-mixamo/biped_skeleton.glb (24-node Mixamo hierarchy)\n');
-
-  console.log('[Step 2/4] Stage 1 dry-run (Concept generation plan — 0 quota spent)...');
-  const r1 = spawnSync('node', [
-    resolve(REPO_ROOT, 'stage1-concept/concept.ts'),
-    '--prompt', promptFile,
-    '--out', resolve(REPO_ROOT, 'workspace/demo/front.png'),
-  ], { stdio: 'inherit' });
-  if (r1.status !== 0) process.exit(r1.status ?? 1);
-
-  console.log('\n[Step 3/4] Stage 2 dry-run (Tripo Studio MCP plan — 0 credits spent)...');
-  const r2 = spawnSync('python3', [
-    resolve(REPO_ROOT, 'stage2-tripo/tripo_mcp_pipeline.py'),
-    '--name', 'sample_ranger',
-    '--input-dir', sampleDir,
-    '--out-dir', resolve(REPO_ROOT, 'workspace/demo/tripo'),
-  ], { stdio: 'inherit' });
-  if (r2.status !== 0) process.exit(r2.status ?? 1);
-
-  console.log('\n[Step 4/4] Ready! Run real Stage 2 generation via any MCP agent (auto-detects Claude/Codex/Gemini or use --runner manual):');
-  console.log('  node bin/charpipe.mjs tripo mcp --name sample_ranger --input-dir examples/sample-character --out-dir workspace/tripo/sample_ranger --yes');
-  console.log('  (Estimated cost: ~130 Tripo credits, ~86s Tripo server time)\n');
-  process.exit(0);
+  process.exit(await runDemo());
 }
 
 const blenderEnv = resolveBlender(config) ? { BLENDER_BIN: resolveBlender(config) } : {};
@@ -267,6 +215,24 @@ switch (group) {
     break;
 
   case 'mixamo':
+    if (sub === 'gate') {
+      const gateArgs = rest;
+      let name = '';
+      let complete = false;
+      let json = false;
+      for (let i = 0; i < gateArgs.length; i++) {
+        const a = gateArgs[i];
+        if (a === '--name' && gateArgs[i + 1]) name = gateArgs[++i];
+        else if (a.startsWith('--name=')) name = a.slice('--name='.length);
+        else if (a === '--complete') complete = true;
+        else if (a === '--json') json = true;
+        else if (a === '--help' || a === '-h') {
+          console.log('Usage: charpipe mixamo gate --name <character> [--complete] [--json]');
+          process.exit(0);
+        }
+      }
+      process.exit(runMixamoGate({ name, complete, json }));
+    }
     if (sub === 'decode') run('node', [resolve(REPO_ROOT, 'stage4-mixamo/decode_glb.mjs'), ...rest]);
     if (sub === 'to-fbx') runBlender('stage4-mixamo/glb2fbx.py', rest, config);
     if (sub === 'collect') run('python3', [resolve(REPO_ROOT, 'stage4-mixamo/collect_downloads.py'), ...rest]);
@@ -276,27 +242,10 @@ switch (group) {
     if (sub === 'preview') run('bash', [resolve(REPO_ROOT, 'stage4-mixamo/preview/preview_videos.sh'), ...rest], blenderEnv);
     break;
 
-  case 'motion':
-    if (sub === 'foot-ground') runBlender('stage5-motion-repair/foot_ground.py', rest, config);
-    if (sub === 'body-ground') runBlender('stage5-motion-repair/body_ground.py', rest, config);
-    if (sub === 'in-place') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/clip_in_place.mjs'), ...rest]);
-    if (sub === 'mirror') runBlender('stage5-motion-repair/clip_mirror.py', rest, config);
-    if (sub === 'concat') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/clip_concat.mjs'), ...rest]);
-    if (sub === 'take') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/clip_take.mjs'), ...rest]);
-    if (sub === 'splice') runBlender('stage5-motion-repair/clip_splice.py', rest, config);
-    if (sub === 'reverse') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/clip_reverse.mjs'), ...rest]);
-    if (sub === 'hips-align') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/hips_align.mjs'), ...rest]);
-    if (sub === 'hips-shift') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/hips_shift.mjs'), ...rest]);
-    if (sub === 'root-lift') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/root_lift.mjs'), ...rest]);
-    if (sub === 'root-up') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/root_up.mjs'), ...rest]);
-    if (sub === 'strip-fingers') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/strip_fingers.mjs'), ...rest]);
-    if (sub === 'aim-pitch') runBlender('stage5-motion-repair/aim_pitch.py', rest, config);
-    if (sub === 'wrist-twist') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/wrist_twist.mjs'), ...rest]);
-    if (sub === 'twist-clamp') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/twist_clamp.mjs'), ...rest]);
-    if (sub === 'hand-twist') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/hand_twist.mjs'), ...rest]);
-    if (sub === 'wrist-turn') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/clip_wrist_turn.mjs'), ...rest]);
-    if (sub === 'wrist-align') run('node', [resolve(REPO_ROOT, 'stage5-motion-repair/socket_wrist_align.ts'), ...rest]);
-    break;
+  case 'motion': {
+    const blender = resolveBlender(config);
+    process.exit(runMotionTool(sub, rest, { blenderBin: blender, blenderEnv }));
+  }
 }
 
 console.error(`Unknown command: charpipe ${group}${sub ? ' ' + sub : ''}`);

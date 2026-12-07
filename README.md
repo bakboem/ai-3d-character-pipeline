@@ -66,7 +66,8 @@ cd ai-3d-character-pipeline
 npm install
 
 # 1. Check Node, Python, Blender, Codex CLI, Claude Tripo MCP & basisu readiness
-npm run doctor
+npm run doctor                 # exit 1 if Blender (or Node/Python) is missing
+npm run doctor -- --ci         # CI / no-Blender: only Node + Python must pass
 
 # (Optional) Preview or auto-install any missing local dependencies (macOS brew / Windows winget / npm / MCP)
 npm run setup
@@ -74,10 +75,11 @@ npm run setup -- --yes
 
 # 2. Run zero-cost end-to-end dry-run (0 Codex quota, 0 Tripo credits)
 npm run demo
+node bin/charpipe.mjs qa examples/sample-character/sample_ranger.glb
 
 # 3. Launch the built-in local Web Studio (5-stage workbench + Three.js 3D GLB/rig/anim viewer)
 npm run ui
-# -> opens http://127.0.0.1:4173 (auto-loads the bundled 3D sample character + 14 motion clips)
+# -> opens http://127.0.0.1:4173 (sample character + procedural placeholder idle; no Mixamo clips shipped)
 ```
 
 Ready to generate your first real 3D rigged GLB from the bundled sample? Connect **any MCP-capable AI agent** (Antigravity, Cursor, Windsurf, Claude Code, Codex CLI, Gemini CLI, or custom CLI) to Tripo Studio MCP (`https://msapi.tripo3d.ai/mcp`):
@@ -100,6 +102,13 @@ node bin/charpipe.mjs tripo mcp \
   --out-dir workspace/tripo/sample_ranger \
   --yes
 # (Estimated cost: ~130 Tripo credits, ~86s Tripo server time)
+```
+
+Agent orchestrator (default dry-run; Mixamo is a HUMAN_GATE; paid steps never auto-run):
+
+```bash
+node bin/charpipe.mjs run --name hero_01 --from concept --to motion
+# status → workspace/hero_01/status.json
 ```
 
 ---
@@ -152,6 +161,7 @@ Or persist it once in `pipeline.config.json` (`node bin/charpipe.mjs init`):
 
 > **Note on Bash scripts**: `stage4-mixamo/bake_library.sh` and `preview_videos.sh` run natively on macOS/Linux and via Git Bash or WSL on Windows. All individual Node/Python tools (`mixamo bake-one`, `mixamo merge`, `refine all`, `tripo mcp`, `concept gen`, and all Stage 5 repair scripts) run natively on Windows PowerShell/CMD with zero bash dependency.
 > **Note on `basisu` (KTX2)**: Optional. Install via `brew install basis_universal` (macOS) or build from [BinomialLLC/basis_universal](https://github.com/BinomialLLC/basis_universal), or simply pass `--no-ktx2` to encode textures as WebP.
+> **Note on Python**: CLI scripts (`check_glb.py`, Tripo dry-run, collectors) use the **Python 3.10+ standard library only** — see `requirements.txt`. Blender scripts run inside Blender 4.x / 5.x and use the bundled `bpy` + `numpy`. There is nothing to `pip install` for `doctor` / `demo` / `qa`.
 
 ---
 
@@ -238,8 +248,9 @@ node bin/charpipe.mjs refine fist-socket --write --side R workspace/models/hero_
 node bin/charpipe.mjs mixamo decode workspace/models/hero_01.glb /tmp/hero_01_dec.glb
 node bin/charpipe.mjs mixamo to-fbx /tmp/hero_01_dec.glb workspace/mixamo/upload/hero_01.fbx
 
-# 2. Upload hero_01.fbx on mixamo.com, paste stage4-mixamo/mixamo_page.js into DevTools Console,
-#    and collect downloaded packs from your dedicated inbox:
+# 2. HUMAN_GATE: upload hero_01.fbx on mixamo.com, Auto-Rigger, download packs with the
+#    website button into workspace/mixamo/_inbox (default). Then:
+node bin/charpipe.mjs mixamo gate --name hero_01
 node bin/charpipe.mjs mixamo collect \
   --inbox workspace/mixamo/_inbox \
   --out workspace/mixamo/raw \
@@ -257,7 +268,7 @@ node bin/charpipe.mjs mixamo bake \
   --chars "hero_01"
 ```
 
-See [docs/mixamo-workflow.md](./docs/mixamo-workflow.md) for detailed Mixamo download, rate-limit safety, and preview video rendering.
+See [docs/mixamo-workflow.md](./docs/mixamo-workflow.md) for the HUMAN_GATE checklist. Manual Mixamo website download is the default path. `mixamo_page.js` (unofficial export APIs) is optional and may violate Adobe Mixamo terms — use at your own risk.
 
 ### Stage 5: Motion Repair & QA (19 Tools)
 
@@ -289,15 +300,15 @@ node bin/charpipe.mjs motion wrist-align \
 ## Repository Layout
 
 ```text
-├── bin/charpipe.mjs             # Unified CLI entrypoint (`doctor`, `demo`, `init`, and all 5 stages)
-├── lib/config.mjs               # Cross-platform config & Blender auto-discovery (macOS/Win/Linux)
+├── bin/charpipe.mjs             # Unified CLI (`doctor`, `demo`, `qa`, `run`, `init`, and all 5 stages)
+├── lib/                         # Shared helpers (doctor, QA, status.json, Studio security, motion wrapper)
 ├── pipeline.config.example.json # Example configuration file
-├── examples/sample-character/   # Ready-to-run 4-view sample PNGs + example clips.map
+├── examples/sample-character/   # 4-view PNGs + sample_ranger.glb + clips.map (no Mixamo animation GLB)
 ├── prompts/                     # Reusable orthographic 4-view & fist redraw prompt templates
 ├── stage1-concept/              # Codex CLI generator, arm/poly masks, batch & review sheet tools
 ├── stage2-tripo/                # Official Tripo Studio MCP runner, GLB check, renders + legacy-canvas/
 ├── stage3-refine/               # Blender weight/rig scripts + glTF/GLB optimization & socket tools
-├── stage4-mixamo/               # GLB->FBX, Mixamo console batch helper, collector, T->A baker & preview
+├── stage4-mixamo/               # GLB->FBX, optional Mixamo console helper, collector, T->A baker & preview
 ├── stage5-motion-repair/        # 19 animation repair utilities (grounding, in-place, mirror, wrist...)
 └── docs/                        # Visual assets & deep-dive workflow guides
 ```
@@ -307,8 +318,8 @@ node bin/charpipe.mjs motion wrist-align \
 ## Third-Party Terms Notice
 
 - **Codex CLI / OpenAI**: Follow OpenAI's usage terms for ChatGPT subscriptions and image generation.
-- **Tripo Studio**: Models generated via Tripo Studio are subject to Tripo's license and credit system.
-- **Mixamo**: Mixamo animations are free for commercial use in games/apps, but raw Mixamo character/animation files may **not** be redistributed standalone or used to train ML models. The canonical bone hierarchy (`stage4-mixamo/biped_skeleton.glb`) contains 0 meshes/textures/clips; the demo files in `examples/sample-character/` are strictly for local pipeline evaluation only.
+- **Tripo Studio**: Models generated via Tripo Studio are subject to Tripo's license and credit system. Links in this repo default to the official site `https://www.tripo3d.ai`. An optional invite/affiliate URL is defined as `TRIPO_STUDIO_AFFILIATE_URL` in `lib/env.mjs` (`https://tripo.pxf.io/...`) — it is **not** the default, and is an affiliate/invite link if you choose to use it.
+- **Mixamo**: Mixamo animations are **free for commercial use in shipped games/apps**, but raw Mixamo character/animation files may **not** be redistributed standalone or used to train ML models. This repository does **not** include Mixamo animation GLBs. Bake locally (`charpipe mixamo bake`) and keep those files in gitignored `workspace/`. The canonical bone hierarchy (`stage4-mixamo/biped_skeleton.glb`) contains 0 meshes/textures/clips; the demo files in `examples/sample-character/` are strictly for local pipeline evaluation only.
 
 ## Built With This Pipeline
 
@@ -322,5 +333,6 @@ If this pipeline saved you hours of 3D rigging, Mixamo baking, or armor weight d
 
 ## License
 
-- **Code, scripts, prompts, Web Studio & docs**: [MIT License](./LICENSE)
-- **Sample character art, 3D models & showcase media (`examples/sample-character/`, `docs/assets/`)**: **All Rights Reserved — Non-Commercial Demo & Testing Only** (no commercial game release, redistribution, or AI training without written permission). See [examples/sample-character/LICENSE.md](./examples/sample-character/LICENSE.md).
+- **Code, scripts, prompts, Web Studio & docs**: [MIT License](./LICENSE) © bakboem (BAI FAN)
+- **Sample character art & 3D model (`examples/sample-character/` PNGs + `sample_ranger.glb`)**: **All Rights Reserved — Non-Commercial Demo & Testing Only**. See [examples/sample-character/LICENSE.md](./examples/sample-character/LICENSE.md).
+- **Tripo logos** in `docs/assets/tripo-logo-*.png` are third-party marks, not covered by the sample All Rights Reserved claim.

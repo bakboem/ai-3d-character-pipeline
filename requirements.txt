@@ -1,0 +1,16 @@
+# charpipe Python surface
+#
+# Zero-cost CLI scripts (check_glb.py, tripo_mcp_pipeline.py dry-run, review_sheet.py,
+# collect_downloads.py, batch_views.py orchestration) use the **Python 3.10+ standard
+# library only**. There is nothing to `pip install` for `charpipe doctor`, `demo`, or `qa`.
+#
+# Blender-hosted scripts (stage1 mask_*, stage3 blender/*, stage4 glb2fbx.py /
+# mixamo_char_bake.py, stage5 foot_ground.py / body_ground.py / clip_mirror.py /
+# clip_splice.py / aim_pitch.py) run inside Blender 4.x / 5.x `--factory-startup`
+# and use the `bpy` + `numpy` bundles that ship with Blender. Do not install those
+# into the system interpreter.
+#
+# Optional (only if you run analysis scripts *outside* Blender and want numpy locally):
+# numpy>=1.24
+#
+# Verified with: Python 3.10–3.13 (CPython) and Blender 4.2 / 4.5 / 5.x LTS.

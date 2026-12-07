@@ -280,7 +280,7 @@
       <span class="brand-dot"></span>
       <span>charpipe Studio</span>
       <span class="tag">5-Stage 3D Pipeline</span>
-      <a class="pill-btn tripo" href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer" title="Open Tripo Studio">
+      <a class="pill-btn tripo" href="https://www.tripo3d.ai" target="_blank" rel="noopener noreferrer" title="Open Tripo Studio">
         <picture>
           <source media="(prefers-color-scheme: light)" srcset="/files/docs/assets/tripo-logo-light.png" />
           <img class="tripo-wordmark" src="/files/docs/assets/tripo-logo-dark.png" alt="Tripo Studio" />
@@ -355,12 +355,13 @@
           <select id="s1-engine" onchange="toggleCustomInputs()">
             <option value="codex" selected>Codex CLI (Recommended · $0 API)</option>
             <option value="manual">Any Agent / Export Prompt (Antigravity, Cursor, Web)</option>
-            <option value="custom">Custom Agent CLI (--agent-cmd)</option>
+            <option value="custom">Custom Agent CLI (use terminal, not UI)</option>
             <option value="openai">OpenAI-Compatible Image API (Paid)</option>
           </select>
         </label>
-        <label id="s1-agent-cmd-wrap" style="display:none;">Custom Agent Command
-          <input id="s1-agent-cmd" type="text" placeholder="e.g. my-agent-gen --out {out}" />
+        <label id="s1-agent-cmd-wrap" style="display:none;">
+          Custom Agent CLI is not available from the Web Studio (arbitrary commands are blocked).
+          Use <code>charpipe concept gen --engine custom --agent-cmd "..."</code> in a terminal.
         </label>
         <label>Prompt Template
           <select id="s1-prompt"></select>
@@ -393,11 +394,12 @@
             <option value="codex">Codex CLI (MCP)</option>
             <option value="gemini">Gemini CLI (MCP)</option>
             <option value="manual">Any IDE Agent / Export MCP Brief (Antigravity, Cursor...)</option>
-            <option value="custom">Custom MCP CLI (--runner-cmd)</option>
+            <option value="custom">Custom MCP CLI (use terminal, not UI)</option>
           </select>
         </label>
-        <label id="s2-runner-cmd-wrap" style="display:none;">Custom MCP Command
-          <input id="s2-runner-cmd" type="text" placeholder="e.g. my-mcp-cli --mcp tripo" />
+        <label id="s2-runner-cmd-wrap" style="display:none;">
+          Custom MCP runner commands are CLI-only. Use
+          <code>charpipe tripo mcp --runner custom --runner-cmd "..."</code>.
         </label>
         <label>Asset Name
           <input id="s2-name" type="text" value="sample_ranger" />
@@ -417,7 +419,7 @@
         <label class="check-row"><input id="s2-yes" type="checkbox" /> <span data-i18n="chk_exec_tripo">Execute (--yes, spends ~130 Tripo credits)</span></label>
         <div class="row">
           <button class="btn primary" onclick="runStage2()" data-i18n="btn_run_s2">Run Tripo MCP Pipeline</button>
-          <a class="btn tripo-link" href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer" title="Open Tripo Studio">
+          <a class="btn tripo-link" href="https://www.tripo3d.ai" target="_blank" rel="noopener noreferrer" title="Open Tripo Studio">
             <picture>
               <source media="(prefers-color-scheme: light)" srcset="/files/docs/assets/tripo-logo-light.png" />
               <img class="tripo-wordmark" src="/files/docs/assets/tripo-logo-dark.png" alt="Tripo Studio" />
@@ -472,11 +474,14 @@
         <button class="btn blue" onclick="runStage4Fbx()">Convert GLB → FBX</button>
       </div>
       <div class="card">
-        <div class="card-title"><span>2. Rate-Limit-Safe Mixamo Downloader</span><span class="tag">30s Throttle</span></div>
+        <div class="card-title"><span>2. Download clips (HUMAN_GATE)</span><span class="tag">Manual default</span></div>
         <div class="muted" data-i18n="s4_desc">
-          Paste stage4-mixamo/mixamo_page.js into DevTools Console on your logged-in mixamo.com tab to batch-download MotionPacks safely.
+          Default: download MotionPacks with the Mixamo website Download button into workspace/mixamo/_inbox, then run charpipe mixamo collect / bake. Mixamo clips may be used in shipped games but must not be redistributed as standalone animation files.
         </div>
-        <button id="copy-mixamo-btn" class="btn" onclick="copyMixamoHelper()">Copy mixamo_page.js to Clipboard</button>
+        <div class="muted" style="margin-top:8px;">
+          Optional advanced helper (unofficial export API — may violate Mixamo/Adobe terms; use at your own risk):
+        </div>
+        <button id="copy-mixamo-btn" class="btn" onclick="copyMixamoHelper()">Copy mixamo_page.js (ToS risk)</button>
       </div>
     </section>
 
@@ -589,7 +594,7 @@ const I18N = {
     tab_doctor: 'Doctor',
     tab_s1: 'S1 Concept',
     quick_demo_title: 'Zero-Cost Quick Verification',
-    quick_demo_desc: 'Runs a full dry-run across Stage 1 (Any Agent) & Stage 2 (Tripo MCP) and loads the bundled Cold Elf Ranger 3D character + animations with zero credits.',
+    quick_demo_desc: 'Runs a full dry-run across Stage 1 (Any Agent) & Stage 2 (Tripo MCP) and loads the bundled Cold Elf Ranger 3D character. Mixamo clips are not shipped; the viewer plays a procedural placeholder idle, or load a locally baked library.',
     btn_view_3d: 'View 3D Demo',
     btn_run_demo: 'Run Zero-Cost Demo',
     btn_recheck: 'Recheck Env',
@@ -606,7 +611,7 @@ const I18N = {
     btn_open_tripo: 'Open Tripo ↗',
     s3_desc: 'Runs face_rig → refine_body → torso_weights → process (meshopt/KTX2) → align_feet → [align_bones + sockets] → add_root.',
     btn_run_s3: 'Run Stage 3 Refine',
-    s4_desc: 'Paste stage4-mixamo/mixamo_page.js into DevTools Console on your logged-in mixamo.com tab to batch-download MotionPacks safely.',
+    s4_desc: 'HUMAN_GATE: upload the FBX on mixamo.com, Auto-Rigger, then download packs with the website button into workspace/mixamo/_inbox. The DevTools helper is optional and uses unofficial APIs (ToS risk).',
     s5_tip: 'Drag any character .glb onto the 3D viewport on the right, then load an animation library .glb using "+ Load Anim" to inspect foot grounding, bone alignment, and wrist angles in real time.',
     btn_expand_console: '↑ Expand',
     btn_compact_console: '↓ Compact',
@@ -624,7 +629,7 @@ const I18N = {
     tab_doctor: '环境体检',
     tab_s1: 'S1 出图',
     quick_demo_title: '零积分快速跑通验证',
-    quick_demo_desc: '零额度演练 Stage 1（任意 Agent）与 Stage 2（Tripo MCP），并直接加载内置的冷面精灵 3D 成品角色与动作库。',
+    quick_demo_desc: '零额度演练 Stage 1（任意 Agent）与 Stage 2（Tripo MCP），并加载内置冷面精灵 3D 成品。仓库不附带 Mixamo 动作文件；视口播放程序生成的占位 idle，或加载你本地烘焙的动作库。',
     btn_view_3d: '查看 3D 演示',
     btn_run_demo: '运行零成本演练',
     btn_recheck: '重新体检',
@@ -641,7 +646,7 @@ const I18N = {
     btn_open_tripo: '前往 Tripo 官网 ↗',
     s3_desc: '一键串行：face_rig → refine_body → torso_weights → process（meshopt/KTX2）→ 脚掌对齐 → 补 Root。',
     btn_run_s3: '运行阶段 3 Blender 精修',
-    s4_desc: '在已登录的 mixamo.com 网页控制台粘贴 mixamo_page.js，带 30 秒限流间隔批量下载动作包。',
+    s4_desc: 'HUMAN_GATE：在 mixamo.com 上传 FBX、Auto-Rigger，然后用官网 Download 把动作包存到 workspace/mixamo/_inbox。控制台脚本是非官方接口（条款风险），仅作可选项。',
     s5_tip: '把任意角色 .glb 拖进右侧 3D 视口，再用 "+ Load Anim" 加载动作库 .glb，即可实时检视贴地、骨骼和手腕角度。',
     btn_expand_console: '↑ 展开',
     btn_compact_console: '↓ 收起',
@@ -848,7 +853,34 @@ function inspectLoadedGltf(gltf, label) {
 
   if (gltf.animations && gltf.animations.length > 0) {
     attachClips(gltf.animations);
+  } else {
+    attachProceduralIdle();
   }
+}
+
+function attachProceduralIdle() {
+  if (!activeRoot) return;
+  const hips = activeRoot.getObjectByName('mixamorig:Hips') || activeRoot.getObjectByName('Hips');
+  if (!hips) return;
+  const y0 = hips.position.y;
+  const tracks = [
+    new THREE.VectorKeyframeTrack(`${hips.name}.position`, [0, 1, 2], [
+      hips.position.x, y0, hips.position.z,
+      hips.position.x, y0 + 0.012, hips.position.z,
+      hips.position.x, y0, hips.position.z,
+    ]),
+  ];
+  const spine = activeRoot.getObjectByName('mixamorig:Spine') || activeRoot.getObjectByName('Spine');
+  if (spine) {
+    const q = spine.quaternion;
+    tracks.push(new THREE.QuaternionKeyframeTrack(`${spine.name}.quaternion`, [0, 1, 2], [
+      q.x, q.y, q.z, q.w,
+      q.x + 0.02, q.y, q.z, q.w,
+      q.x, q.y, q.z, q.w,
+    ]));
+  }
+  const clip = new THREE.AnimationClip('placeholder_idle (procedural, not Mixamo)', 2, tracks);
+  attachClips([clip]);
 }
 
 function attachClips(clips) {
@@ -1131,10 +1163,19 @@ function renderDoctor() {
   `;
 }
 
+function studioHeaders(extra = {}) {
+  return { ...extra, 'X-Charpipe-Token': window.CHARPIPE_TOKEN || '' };
+}
+function studioUrl(path) {
+  const u = new URL(path, window.location.origin);
+  if (window.CHARPIPE_TOKEN) u.searchParams.set('token', window.CHARPIPE_TOKEN);
+  return u.pathname + u.search;
+}
+
 window.loadDoctor = async () => {
   const pill = document.getElementById('doctor-pill');
   pill.textContent = 'Checking env...';
-  lastDoctorData = await fetch('/api/doctor').then((r) => r.json());
+  lastDoctorData = await fetch(studioUrl('/api/doctor'), { headers: studioHeaders() }).then((r) => r.json());
   renderDoctor();
 };
 
@@ -1148,10 +1189,11 @@ window.loadDemo3D = async () => {
   if (demoMotion) {
     await loadGlbUrl(demoMotion.url, demoMotion.name, true);
   }
+  // Procedural idle is attached automatically when the character GLB has no clips.
 };
 
 async function loadAssets() {
-  assetCache = await fetch('/api/assets').then((r) => r.json());
+  assetCache = await fetch(studioUrl('/api/assets'), { headers: studioHeaders() }).then((r) => r.json());
   const vsSel = document.getElementById('viewset-select');
   vsSel.innerHTML = assetCache.viewSets.map((v, i) => `<option value="${i}">${v.name}</option>`).join('');
   window.renderViewSet();
@@ -1194,12 +1236,21 @@ window.runAction = async (action, params) => {
   if (activeEventSource) { activeEventSource.close(); activeEventSource = null; }
   const st = document.getElementById('console-status');
   const stopBtn = document.getElementById('btn-stop');
+  if ((action === 'concept-gen' || action === 'tripo-mcp') && params?.yes && params?.confirmPaid !== true) {
+    const ok = window.confirm(
+      action === 'tripo-mcp'
+        ? (lang === 'zh' ? '将消耗约 130 Tripo 积分。确认执行？' : 'This spends ~130 Tripo credits. Continue?')
+        : (lang === 'zh' ? '将执行 Stage 1 出图（可能消耗订阅额度或付费 API）。确认？' : 'This runs Stage 1 generation (quota or paid API). Continue?'),
+    );
+    if (!ok) return;
+    params = { ...params, confirmPaid: true };
+  }
   st.textContent = 'RUNNING';
   stopBtn.style.display = 'inline-flex';
 
-  const res = await fetch('/api/run', {
+  const res = await fetch(studioUrl('/api/run'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: studioHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ action, params }),
   }).then((r) => r.json());
 
@@ -1214,7 +1265,7 @@ window.runAction = async (action, params) => {
   document.getElementById('console-cmd').textContent = `$ ${res.command}`;
   appendLog(`\n$ ${res.command}\n`, 'sys');
 
-  const es = new EventSource(`/api/stream/${res.id}`);
+  const es = new EventSource(studioUrl(`/api/stream/${res.id}`));
   activeEventSource = es;
   es.addEventListener('log', (e) => {
     const d = JSON.parse(e.data);
@@ -1235,7 +1286,7 @@ window.runAction = async (action, params) => {
 
 window.stopJob = async () => {
   if (!currentJobId) return;
-  await fetch(`/api/kill/${currentJobId}`, { method: 'POST' });
+  await fetch(studioUrl(`/api/kill/${currentJobId}`), { method: 'POST', headers: studioHeaders() });
   appendLog('\n[stopped by user]\n', 'stderr');
 };
 
@@ -1250,7 +1301,6 @@ window.toggleCustomInputs = () => {
 
 window.runStage1 = () => window.runAction('concept-gen', {
   engine: document.getElementById('s1-engine').value,
-  agentCmd: document.getElementById('s1-agent-cmd').value.trim(),
   prompt: document.getElementById('s1-prompt').value,
   out: document.getElementById('s1-out').value,
   ref: document.getElementById('s1-ref').value.trim(),
@@ -1258,7 +1308,6 @@ window.runStage1 = () => window.runAction('concept-gen', {
 });
 window.runStage2 = () => window.runAction('tripo-mcp', {
   runner: document.getElementById('s2-runner').value,
-  runnerCmd: document.getElementById('s2-runner-cmd').value.trim(),
   name: document.getElementById('s2-name').value.trim(),
   inputDir: document.getElementById('s2-in').value.trim(),
   outDir: document.getElementById('s2-out').value.trim(),
@@ -1284,7 +1333,7 @@ window.runStage5 = (action) => window.runAction(action, {
   yes: document.getElementById('s5-yes').checked,
 });
 window.copyMixamoHelper = async () => {
-  const { code } = await fetch('/api/mixamo-snippet').then((r) => r.json());
+  const { code } = await fetch(studioUrl('/api/mixamo-snippet'), { headers: studioHeaders() }).then((r) => r.json());
   await navigator.clipboard.writeText(code);
   const btn = document.getElementById('copy-mixamo-btn');
   btn.textContent = 'Copied! Paste into mixamo.com Console';
