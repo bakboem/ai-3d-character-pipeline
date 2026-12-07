@@ -12,7 +12,8 @@
 import { copyFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { REPO_ROOT, checkCommand, loadConfig, resolveBlender } from '../lib/config.mjs';
+import { REPO_ROOT, loadConfig, resolveBlender } from '../lib/config.mjs';
+import { VALID_CHECK_IDS, inspectEnvironment, runSetupCommand } from '../lib/env.mjs';
 
 const [, , group, sub, ...rest] = process.argv;
 
@@ -39,6 +40,7 @@ function printHelp() {
 Usage:
   charpipe ui [--port 4173]             Launch local Web Studio (5-stage workbench + Three.js 3D viewer)
   charpipe doctor                       Check local dependencies (node, python3, blender, codex, claude MCP, basisu)
+  charpipe setup [--yes] [--only ids]   Show or auto-install missing local dependencies (brew/winget/npm/MCP)
   charpipe demo                         Run a zero-cost end-to-end dry-run using examples/sample-character/
   charpipe init                         Create pipeline.config.json in current directory
 
@@ -126,41 +128,50 @@ if (group === 'init') {
 }
 
 if (group === 'doctor') {
-  const blender = resolveBlender(config);
-  const claudeCheck = checkCommand('claude', ['--version']);
-  let tripoMcp = { ok: false, output: 'claude CLI not found' };
-  if (claudeCheck.ok) {
-    const mcp = checkCommand('claude', ['mcp', 'list']);
-    const tripoLine = mcp.raw
-      .split('\n')
-      .map((l) => l.trim())
-      .find((l) => /\btripo\b/i.test(l));
-    tripoMcp = mcp.ok && tripoLine
-      ? { ok: true, output: tripoLine }
-      : { ok: false, output: 'run: claude mcp add --transport http --scope user --client-id studio-claude-code --callback-port 3000 tripo https://msapi.tripo3d.ai/mcp' };
+  const env = inspectEnvironment(config, configPath);
+  console.log(`Platform: ${env.platform}`);
+  console.log(`Config:   ${env.configPath ?? '(using defaults; run "charpipe init" to customize)'}\n`);
+  for (const c of env.checks) {
+    console.log(`  [${c.ok ? 'OK  ' : 'MISS'}] ${c.id.padEnd(13)} ${c.output}`);
   }
-  const checks = [
-    ['node', checkCommand('node', ['--version'])],
-    ['python3', checkCommand('python3', ['--version'])],
-    ['blender', blender ? checkCommand(blender, ['--version']) : { ok: false, output: 'not found (set BLENDER_BIN or pipeline.config.json)' }],
-    ['codex', checkCommand('codex', ['--version'])],
-    ['codex login', checkCommand('codex', ['login', 'status'])],
-    ['claude', claudeCheck],
-    ['tripo mcp', tripoMcp],
-    ['basisu', checkCommand('basisu', ['-version'])],
-  ];
-  console.log(`Platform: ${process.platform} (${process.arch})`);
-  console.log(`Config:   ${configPath ?? '(using defaults; run "charpipe init" to customize)'}\n`);
-  for (const [name, res] of checks) {
-    console.log(`  [${res.ok ? 'OK  ' : 'MISS'}] ${name.padEnd(13)} ${res.output}`);
+  if (env.missingCount > 0) {
+    console.log('\nQuick setup:');
+    console.log('  Preview install commands:  node bin/charpipe.mjs setup');
+    if (env.autoFixableCount > 0) {
+      console.log('  Auto-install missing deps: node bin/charpipe.mjs setup --yes');
+    }
   }
-  if (!blender) {
+  if (!resolveBlender(config)) {
     console.log('\nTip (Blender override):');
     console.log('  macOS:   export BLENDER_BIN=/Applications/Blender.app/Contents/MacOS/Blender');
     console.log('  Windows: $env:BLENDER_BIN="C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe"');
     console.log('  Linux:   export BLENDER_BIN=/usr/bin/blender');
   }
   process.exit(0);
+}
+
+if (group === 'setup') {
+  const setupArgs = [sub, ...rest].filter(Boolean);
+  let yes = false;
+  let onlyIds = [];
+  for (let i = 0; i < setupArgs.length; i++) {
+    const a = setupArgs[i];
+    if (a === '--yes' || a === '-y') {
+      yes = true;
+    } else if (a === '--only' && setupArgs[i + 1]) {
+      onlyIds = setupArgs[++i]
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => VALID_CHECK_IDS.has(s));
+    } else if (a.startsWith('--only=')) {
+      onlyIds = a
+        .slice('--only='.length)
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => VALID_CHECK_IDS.has(s));
+    }
+  }
+  process.exit(runSetupCommand({ yes, onlyIds, config, configPath }));
 }
 
 if (group === 'demo') {
@@ -170,7 +181,7 @@ if (group === 'demo') {
   console.log('=== charpipe demo — Zero-Cost End-to-End Dry-Run ===\n');
 
   console.log('[Step 1/4] Checking bundled sample character & canonical skeleton...');
-  for (const rel of ['front.png', 'left.png', 'back.png', 'right.png', 'clips.map']) {
+  for (const rel of ['front.png', 'left.png', 'back.png', 'right.png', 'clips.map', 'sample_ranger.glb', 'sample_ranger_motion.glb']) {
     const p = resolve(sampleDir, rel);
     if (!existsSync(p)) {
       console.error(`Missing sample file: ${p}`);
@@ -182,6 +193,7 @@ if (group === 'demo') {
     process.exit(1);
   }
   console.log('  [OK] examples/sample-character/{front,left,back,right}.png + clips.map');
+  console.log('  [OK] examples/sample-character/sample_ranger.glb + sample_ranger_motion.glb (3D + motion preview)');
   console.log('  [OK] stage4-mixamo/biped_skeleton.glb (24-node Mixamo hierarchy)\n');
 
   console.log('[Step 2/4] Stage 1 dry-run (Codex CLI concept plan — 0 quota spent)...');

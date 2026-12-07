@@ -30,7 +30,8 @@
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
-    .app { display: grid; grid-template-rows: 52px 1fr 195px; grid-template-columns: 390px 1fr; height: 100vh; }
+    .app { --console-h: 195px; display: grid; grid-template-rows: 52px 1fr var(--console-h); grid-template-columns: 390px 1fr; height: 100vh; }
+    body.resizing-console { cursor: ns-resize; user-select: none; }
     .topbar {
       grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
       padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--border); gap: 12px;
@@ -47,6 +48,17 @@
     .pill-btn:hover { border-color: var(--blue); background: #1c2635; }
     .pill-btn.ok { border-color: rgba(63,185,80,.45); color: #7ee787; }
     .pill-btn.warn { border-color: rgba(210,153,34,.5); color: #f0b72f; }
+    .pill-btn.tripo {
+      border-color: rgba(163,113,247,.55);
+      background: rgba(163,113,247,.14);
+      color: #d2a8ff;
+    }
+    .pill-btn.tripo:hover {
+      border-color: #bc8cff;
+      background: rgba(163,113,247,.26);
+      color: #fff;
+    }
+    .tripo-icon { width: 13px; height: 13px; flex-shrink: 0; }
 
     /* Sidebar */
     .sidebar {
@@ -77,7 +89,7 @@
     input:focus, select:focus { outline: none; border-color: var(--blue); }
     .row { display: flex; gap: 8px; align-items: center; }
     .row > * { flex: 1; }
-    .check-row { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text); cursor: pointer; }
+    .check-row { display: flex; flex-direction: row; align-items: center; gap: 7px; font-size: 12px; color: var(--text); cursor: pointer; }
     .check-row input { accent-color: var(--accent); }
 
     .btn {
@@ -90,6 +102,12 @@
     .btn.blue { background: #1f6feb; border-color: #388bfd; color: #fff; }
     .btn.blue:hover { background: #388bfd; }
     .btn.danger { background: rgba(248,81,73,.16); border-color: rgba(248,81,73,.45); color: #ff7b72; }
+    .btn.tripo-link {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      flex: 0 0 auto; white-space: nowrap; text-decoration: none; text-align: center;
+      background: rgba(163,113,247,.14); border-color: rgba(163,113,247,.45); color: #d2a8ff;
+    }
+    .btn.tripo-link:hover { background: rgba(163,113,247,.25); border-color: #bc8cff; color: #fff; }
 
     /* Doctor list */
     .doc-item {
@@ -102,6 +120,20 @@
     .doc-meta { min-width: 0; flex: 1; }
     .doc-name { font-weight: 700; font-size: 12px; }
     .doc-out { font-family: var(--mono); font-size: 10.5px; color: var(--muted); word-break: break-all; margin-top: 2px; }
+    .doc-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .mini-btn {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 5px;
+      border: 1px solid var(--border); background: #1c2635; color: var(--text); font-size: 10.5px;
+      font-weight: 700; cursor: pointer; text-decoration: none;
+    }
+    .mini-btn:hover { border-color: var(--blue); background: #253347; }
+    .mini-btn.install { border-color: rgba(63,185,80,.5); background: rgba(35,134,54,.24); color: #7ee787; }
+    .mini-btn.install:hover { background: rgba(46,160,67,.38); color: #fff; }
+    .setup-bar {
+      display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px;
+      border-radius: 8px; background: rgba(210,153,34,.1); border: 1px solid rgba(210,153,34,.38);
+    }
+    .setup-bar.show { display: flex; }
 
     /* 4-view grid */
     .view-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -132,9 +164,17 @@
     }
     .vp-btn:hover { color: var(--text); background: rgba(255,255,255,.06); }
     .vp-btn.on { color: #7ee787; background: rgba(63,185,80,.15); border-color: rgba(63,185,80,.4); }
+    .vp-light {
+      display: inline-flex; flex-direction: row; align-items: center; gap: 5px;
+      padding: 0 6px; margin-left: 2px; border-left: 1px solid var(--border);
+      color: var(--muted); font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .vp-light input[type="range"] { width: 68px; accent-color: var(--amber); cursor: pointer; margin: 0; }
+    .vp-light span { font-family: var(--mono); font-size: 10.5px; min-width: 28px; color: var(--text); text-align: right; }
     .vp-select {
       background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
       padding: 4px 8px; font-size: 11.5px; font-family: var(--mono); max-width: 240px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
 
     .vp-telemetry {
@@ -160,7 +200,18 @@
 
     /* Console */
     .console {
-      background: #090d12; border-top: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0;
+      position: relative; background: #090d12; border-top: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0;
+    }
+    .console-resizer {
+      position: absolute; top: -4px; left: 0; right: 0; height: 8px; cursor: ns-resize; z-index: 15;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .console-resizer::after {
+      content: ''; width: 48px; height: 3px; border-radius: 999px;
+      background: rgba(139,148,158,.4); transition: background .15s, width .15s;
+    }
+    .console-resizer:hover::after, .console-resizer.dragging::after {
+      background: var(--blue); width: 72px;
     }
     .console-head {
       display: flex; align-items: center; justify-content: space-between; padding: 6px 12px;
@@ -184,6 +235,14 @@
       <span class="brand-dot"></span>
       <span>charpipe Studio</span>
       <span class="tag">5-Stage 3D Pipeline</span>
+      <a class="pill-btn tripo" href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer" title="Open Tripo Studio">
+        <svg class="tripo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/>
+          <path d="m3 7 9 5 9-5"/>
+          <path d="M12 22V12"/>
+        </svg>
+        <span data-i18n="top_tripo_btn">Tripo Studio ↗</span>
+      </a>
     </div>
     <div class="top-actions">
       <button id="doctor-pill" class="pill-btn" onclick="switchTab('doctor')">Checking env...</button>
@@ -215,7 +274,8 @@
           Runs a full dry-run across Stage 1 (Codex) & Stage 2 (Tripo MCP) using the bundled sample character without spending any credits.
         </div>
         <div class="row">
-          <button class="btn primary" onclick="runAction('demo', {})" data-i18n="btn_run_demo">Run Zero-Cost Demo</button>
+          <button class="btn primary" onclick="loadDemo3D()" data-i18n="btn_view_3d">View 3D Demo</button>
+          <button class="btn" onclick="runAction('demo', {})" data-i18n="btn_run_demo">Run Zero-Cost Demo</button>
           <button class="btn" onclick="loadDoctor()" data-i18n="btn_recheck">Recheck Env</button>
         </div>
       </div>
@@ -224,6 +284,13 @@
         <div class="card-title">
           <span data-i18n="env_checks_title">Local Environment Doctor</span>
           <span id="doctor-platform" class="tag">—</span>
+        </div>
+        <div id="doctor-setup-bar" class="setup-bar">
+          <span id="doctor-setup-msg" style="font-size:11.5px;color:#f0b72f;font-weight:600;"></span>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            <button id="btn-setup-plan" class="mini-btn" onclick="runAction('setup', {})" data-i18n="btn_setup_plan">Commands</button>
+            <button id="btn-setup-auto" class="mini-btn install" onclick="runAction('setup', { yes: true })" data-i18n="btn_setup_auto">Auto-Install</button>
+          </div>
         </div>
         <div id="doctor-list" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
@@ -280,7 +347,10 @@
         </div>
         <label class="check-row"><input id="s2-norig" type="checkbox" /> Skip auto-rig (--no-rig, for static props)</label>
         <label class="check-row"><input id="s2-yes" type="checkbox" /> <span data-i18n="chk_exec_tripo">Execute (--yes, spends ~130 Tripo credits)</span></label>
-        <button class="btn primary" onclick="runStage2()" data-i18n="btn_run_s2">Run Tripo MCP Pipeline</button>
+        <div class="row">
+          <button class="btn primary" onclick="runStage2()" data-i18n="btn_run_s2">Run Tripo MCP Pipeline</button>
+          <a class="btn tripo-link" href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer" data-i18n="btn_open_tripo">Open Tripo ↗</a>
+        </div>
       </div>
     </section>
 
@@ -380,11 +450,16 @@
       </div>
       <div class="vp-group">
         <button id="btn-wire" class="vp-btn" onclick="toggleWireframe()">Wireframe</button>
-        <button id="btn-skel" class="vp-btn on" onclick="toggleSkeleton()">Skeleton</button>
-        <button id="btn-sock" class="vp-btn on" onclick="toggleSockets()">Sockets</button>
+        <button id="btn-skel" class="vp-btn" onclick="toggleSkeleton()">Skeleton</button>
+        <button id="btn-sock" class="vp-btn" onclick="toggleSockets()">Sockets</button>
         <button id="btn-grid" class="vp-btn on" onclick="toggleGrid()">Grid</button>
         <button id="btn-spin" class="vp-btn" onclick="toggleSpin()">Spin</button>
         <button class="vp-btn" onclick="resetCamera()">Reset</button>
+        <label class="vp-light" title="Adjust lighting & exposure (double-click to reset)" ondblclick="updateLight(0.9)">
+          <span>☀</span>
+          <input id="light-slider" type="range" min="0.35" max="1.6" step="0.05" value="0.9" oninput="updateLight(this.value)" />
+          <span id="light-val">0.90</span>
+        </label>
       </div>
     </div>
 
@@ -399,6 +474,7 @@
     <div id="anim-bar" class="vp-anim-bar">
       <select id="clip-select" class="vp-select" style="max-width:180px;" onchange="playSelectedClip()"></select>
       <button id="btn-play" class="vp-btn on" onclick="togglePlay()">Pause</button>
+      <button id="btn-stop-anim" class="vp-btn" onclick="stopAnimation()" data-i18n="btn_anim_stop" title="Stop animation and reset to A-Pose">Stop</button>
       <select id="speed-select" class="vp-select" style="width:68px;" onchange="updateSpeed()">
         <option value="0.25">0.25×</option>
         <option value="0.5">0.5×</option>
@@ -411,11 +487,13 @@
 
   <!-- Bottom Live Streaming Console -->
   <section class="console">
+    <div id="console-resizer" class="console-resizer" title="Drag to resize console (double-click to expand/restore)"></div>
     <div class="console-head">
       <span id="console-cmd" class="console-cmd">Ready — click "Run Zero-Cost Demo" or drag a .glb into the 3D viewport</span>
       <div style="display:flex;align-items:center;gap:6px;">
         <span id="console-status" class="tag">IDLE</span>
         <button id="btn-stop" class="pill-btn" style="display:none;padding:2px 8px;" onclick="stopJob()">Stop</button>
+        <button id="btn-console-expand" class="pill-btn" style="padding:2px 8px;" onclick="toggleConsoleHeight()" title="Expand / Restore console height">↑ Expand</button>
         <button class="pill-btn" style="padding:2px 8px;" onclick="clearConsole()">Clear</button>
       </div>
     </div>
@@ -433,9 +511,11 @@ import { MeshoptDecoder } from '/vendor/meshoptimizer/meshopt_decoder.mjs';
 // ---------- Bilingual i18n ----------
 const I18N = {
   en: {
+    top_tripo_btn: 'Tripo Studio ↗',
     tab_doctor: 'Doctor',
     quick_demo_title: 'Zero-Cost Quick Verification',
-    quick_demo_desc: 'Runs a full dry-run across Stage 1 (Codex) & Stage 2 (Tripo MCP) using the bundled sample character without spending any credits.',
+    quick_demo_desc: 'Runs a full dry-run across Stage 1 (Codex) & Stage 2 (Tripo MCP) and loads the bundled Cold Elf Ranger 3D character + animations with zero credits.',
+    btn_view_3d: 'View 3D Demo',
     btn_run_demo: 'Run Zero-Cost Demo',
     btn_recheck: 'Recheck Env',
     env_checks_title: 'Local Environment Doctor',
@@ -446,16 +526,29 @@ const I18N = {
     s2_desc: '2-step headless flow: smart_mesh Nexus v2 (20K tris + 4K texture) → Mixamo biped auto-rig → GLB delivery check.',
     chk_exec_tripo: 'Execute (--yes, spends ~130 Tripo credits)',
     btn_run_s2: 'Run Tripo MCP Pipeline',
+    btn_open_tripo: 'Open Tripo ↗',
     s3_desc: 'Runs face_rig → refine_body → torso_weights → process (meshopt/KTX2) → align_feet → [align_bones + sockets] → add_root.',
     btn_run_s3: 'Run Stage 3 Refine',
     s4_desc: 'Paste stage4-mixamo/mixamo_page.js into DevTools Console on your logged-in mixamo.com tab to batch-download MotionPacks safely.',
     s5_tip: 'Drag any character .glb onto the 3D viewport on the right, then load an animation library .glb using "+ Load Anim" to inspect foot grounding, bone alignment, and wrist angles in real time.',
+    btn_expand_console: '↑ Expand',
+    btn_compact_console: '↓ Compact',
+    btn_setup_plan: 'Commands',
+    btn_setup_auto: 'Auto-Install Missing',
+    btn_item_install: 'Install',
+    btn_item_copy: 'Copy Cmd',
+    btn_item_site: 'Open ↗',
+    btn_anim_pause: 'Pause',
+    btn_anim_play: 'Play',
+    btn_anim_stop: 'Stop',
   },
   zh: {
+    top_tripo_btn: '打开 Tripo Studio ↗',
     tab_doctor: '环境体检',
     quick_demo_title: '零积分快速跑通验证',
-    quick_demo_desc: '使用自带的四视图示例角色完整演练 Stage 1（Codex）与 Stage 2（Tripo MCP），0 额度、0 积分消耗。',
-    btn_run_demo: '运行零成本 Demo',
+    quick_demo_desc: '零额度演练 Stage 1（Codex）与 Stage 2（Tripo MCP），并直接加载内置的冷面精灵 3D 成品角色与动作库。',
+    btn_view_3d: '查看 3D 演示',
+    btn_run_demo: '运行零成本演练',
     btn_recheck: '重新体检',
     env_checks_title: '本机环境依赖体检',
     s1_views_title: '正交四视图预览',
@@ -465,10 +558,21 @@ const I18N = {
     s2_desc: '两步无头建模：smart_mesh Nexus v2（2 万面 + 4K 贴图）→ Mixamo 人形绑骨 → GLB 收货质检。',
     chk_exec_tripo: '正式执行（--yes，约消耗 130 Tripo 积分）',
     btn_run_s2: '运行 Tripo MCP 建构',
+    btn_open_tripo: '前往 Tripo 官网 ↗',
     s3_desc: '一键串行：face_rig → refine_body → torso_weights → process（meshopt/KTX2）→ 脚掌对齐 → 补 Root。',
     btn_run_s3: '运行阶段 3 Blender 精修',
     s4_desc: '在已登录的 mixamo.com 网页控制台粘贴 mixamo_page.js，带 30 秒限流间隔批量下载动作包。',
     s5_tip: '把任意角色 .glb 拖进右侧 3D 视口，再用 "+ Load Anim" 加载动作库 .glb，即可实时检视贴地、骨骼和手腕角度。',
+    btn_expand_console: '↑ 展开',
+    btn_compact_console: '↓ 收起',
+    btn_setup_plan: '查看命令',
+    btn_setup_auto: '一键安装缺失',
+    btn_item_install: '一键安装',
+    btn_item_copy: '复制命令',
+    btn_item_site: '打开链接 ↗',
+    btn_anim_pause: '暂停',
+    btn_anim_play: '播放',
+    btn_anim_stop: '停止',
   },
 };
 
@@ -478,8 +582,33 @@ function applyLang() {
     const k = el.getAttribute('data-i18n');
     if (I18N[lang][k]) el.textContent = I18N[lang][k];
   }
+  updateConsoleExpandLabel();
+  updateAnimButtons();
 }
-window.toggleLang = () => { lang = lang === 'en' ? 'zh' : 'en'; applyLang(); };
+function updateAnimButtons() {
+  const playBtn = document.getElementById('btn-play');
+  const stopBtn = document.getElementById('btn-stop-anim');
+  if (playBtn) {
+    playBtn.textContent = isPlaying && activeAction ? I18N[lang].btn_anim_pause : I18N[lang].btn_anim_play;
+    playBtn.classList.toggle('on', Boolean(isPlaying && activeAction));
+  }
+  if (stopBtn) {
+    stopBtn.classList.toggle('on', !activeAction && activeClips.length > 0);
+  }
+}
+function updateConsoleExpandLabel() {
+  const btn = document.getElementById('btn-console-expand');
+  if (!btn) return;
+  const expanded = currentConsoleHeight > Math.round(window.innerHeight * 0.34);
+  btn.textContent = expanded ? I18N[lang].btn_compact_console : I18N[lang].btn_expand_console;
+}
+let currentConsoleHeight = 195;
+let mixer = null;
+let activeClips = [];
+let activeAction = null;
+let isPlaying = true;
+let initialTransforms = [];
+window.toggleLang = () => { lang = lang === 'en' ? 'zh' : 'en'; applyLang(); renderDoctor(); };
 applyLang();
 
 window.switchTab = (id) => {
@@ -492,8 +621,8 @@ const canvas = document.getElementById('three-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 0.92;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 100);
@@ -503,14 +632,36 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.target.set(0, 0.65, 0);
 
-// Studio 3-point lighting
-scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.35));
-const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
+// Balanced studio 3-point lighting (gentle on pale faces & PBR metals)
+const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85);
+scene.add(hemiLight);
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
 keyLight.position.set(2.5, 4, 3);
 scene.add(keyLight);
-const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.1);
+const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.65);
 rimLight.position.set(-2.5, 2.5, -3);
 scene.add(rimLight);
+
+window.updateLight = (rawVal, persist = true) => {
+  const v = Math.min(1.6, Math.max(0.35, Number(rawVal) || 0.9));
+  const scale = v / 0.9;
+  renderer.toneMappingExposure = v;
+  hemiLight.intensity = 0.85 * scale;
+  keyLight.intensity = 1.15 * scale;
+  rimLight.intensity = 0.65 * scale;
+  const slider = document.getElementById('light-slider');
+  const label = document.getElementById('light-val');
+  if (slider) slider.value = String(v);
+  if (label) label.textContent = v.toFixed(2);
+  if (persist) {
+    try { localStorage.setItem('charpipe_light_val', String(v)); } catch {}
+  }
+};
+{
+  let savedLight = 0.9;
+  try { savedLight = Number(localStorage.getItem('charpipe_light_val')) || 0.9; } catch {}
+  window.updateLight(savedLight, false);
+}
 
 const grid = new THREE.GridHelper(4, 20, 0x3b82f6, 0x253041);
 scene.add(grid);
@@ -526,13 +677,9 @@ let wireGroup = new THREE.Group();
 let socketGroup = new THREE.Group();
 scene.add(wireGroup, socketGroup);
 
-let mixer = null;
-let activeClips = [];
-let activeAction = null;
-let isPlaying = true;
 let showWire = false;
-let showSkel = true;
-let showSock = true;
+let showSkel = false;
+let showSock = false;
 let autoSpin = false;
 
 const wireMat = new THREE.MeshBasicMaterial({ color: 0x3fb950, wireframe: true, transparent: true, opacity: 0.45 });
@@ -545,6 +692,7 @@ function clearModel() {
   if (mixer) { mixer.stopAllAction(); mixer = null; }
   activeClips = [];
   activeAction = null;
+  initialTransforms = [];
   document.getElementById('anim-bar').classList.remove('show');
 }
 
@@ -557,29 +705,45 @@ function inspectLoadedGltf(gltf, label) {
   let boneCount = 0;
   let socketCount = 0;
   const boneNames = new Set();
+  const meshes = [];
+  const sockets = [];
 
   activeRoot.traverse((obj) => {
+    if (obj.userData.isWireOverlay || obj.userData.isSocketGizmo) return;
+    initialTransforms.push({
+      obj,
+      pos: obj.position.clone(),
+      quat: obj.quaternion.clone(),
+      scale: obj.scale.clone(),
+    });
     if (obj.isBone) { boneCount++; boneNames.add(obj.name); }
     if (obj.name && obj.name.startsWith('socket_')) {
       socketCount++;
-      const axes = new THREE.AxesHelper(0.09);
-      obj.add(axes);
-      axes.userData.isSocketGizmo = true;
-      axes.visible = showSock;
+      sockets.push(obj);
     }
     if (obj.isMesh && obj.geometry) {
       const geo = obj.geometry;
       const count = geo.index ? geo.index.count : (geo.attributes.position?.count ?? 0);
       tris += Math.floor(count / 3);
-
-      // Wireframe clone overlay
-      const wm = obj.isSkinnedMesh ? new THREE.SkinnedMesh(geo, wireMat) : new THREE.Mesh(geo, wireMat);
-      if (obj.isSkinnedMesh) wm.bind(obj.skeleton, obj.bindMatrix);
-      wm.visible = showWire;
-      wm.userData.isWireOverlay = true;
-      obj.add(wm);
+      meshes.push(obj);
     }
   });
+
+  for (const obj of sockets) {
+    const axes = new THREE.AxesHelper(0.09);
+    axes.userData.isSocketGizmo = true;
+    axes.visible = showSock;
+    obj.add(axes);
+  }
+  for (const obj of meshes) {
+    const wm = obj.isSkinnedMesh ? new THREE.SkinnedMesh(obj.geometry, wireMat) : new THREE.Mesh(obj.geometry, wireMat);
+    if (obj.isSkinnedMesh) wm.bind(obj.skeleton, obj.bindMatrix);
+    wm.visible = showWire;
+    wm.userData.isWireOverlay = true;
+    obj.add(wm);
+  }
+
+  activeRoot.updateMatrixWorld(true);
 
   if (boneCount > 0 || activeRoot.children.length > 0) {
     skelHelper = new THREE.SkeletonHelper(activeRoot);
@@ -613,6 +777,8 @@ function attachClips(clips) {
   mixer = new THREE.AnimationMixer(activeRoot);
   const sel = document.getElementById('clip-select');
   sel.innerHTML = clips.map((c, i) => `<option value="${i}">${c.name || 'clip_' + i} (${c.duration.toFixed(2)}s)</option>`).join('');
+  const idleIdx = clips.findIndex((c) => /idle/i.test(c.name || ''));
+  if (idleIdx >= 0) sel.value = String(idleIdx);
   document.getElementById('anim-bar').classList.add('show');
   window.playSelectedClip();
 }
@@ -625,14 +791,30 @@ window.playSelectedClip = () => {
   activeAction.timeScale = Number(document.getElementById('speed-select').value) || 1;
   activeAction.play();
   isPlaying = true;
-  document.getElementById('btn-play').textContent = 'Pause';
+  updateAnimButtons();
 };
 
 window.togglePlay = () => {
-  if (!activeAction) return;
+  if (!activeAction) {
+    window.playSelectedClip();
+    return;
+  }
   isPlaying = !isPlaying;
   activeAction.paused = !isPlaying;
-  document.getElementById('btn-play').textContent = isPlaying ? 'Pause' : 'Play';
+  updateAnimButtons();
+};
+
+window.stopAnimation = () => {
+  if (mixer) mixer.stopAllAction();
+  activeAction = null;
+  isPlaying = false;
+  for (const t of initialTransforms) {
+    t.obj.position.copy(t.pos);
+    t.obj.quaternion.copy(t.quat);
+    t.obj.scale.copy(t.scale);
+  }
+  activeRoot?.updateMatrixWorld(true);
+  updateAnimButtons();
 };
 window.updateSpeed = () => {
   if (activeAction) activeAction.timeScale = Number(document.getElementById('speed-select').value) || 1;
@@ -716,7 +898,61 @@ function resize() {
   camera.aspect = rect.width / Math.max(rect.height, 1);
   camera.updateProjectionMatrix();
 }
-window.addEventListener('resize', resize);
+window.addEventListener('resize', () => {
+  setConsoleHeight(currentConsoleHeight, false);
+  resize();
+});
+new ResizeObserver(() => resize()).observe(dropZone);
+
+// Resizable bottom console (drag handle + double-click + Expand button)
+const appEl = document.querySelector('.app');
+const consoleResizer = document.getElementById('console-resizer');
+function clampConsoleHeight(px) {
+  const maxH = Math.max(240, window.innerHeight - 140);
+  return Math.round(Math.min(maxH, Math.max(110, px)));
+}
+function setConsoleHeight(px, persist = true) {
+  currentConsoleHeight = clampConsoleHeight(px);
+  appEl.style.setProperty('--console-h', `${currentConsoleHeight}px`);
+  updateConsoleExpandLabel();
+  if (persist) {
+    try { localStorage.setItem('charpipe_console_h', String(currentConsoleHeight)); } catch {}
+  }
+  resize();
+}
+window.toggleConsoleHeight = () => {
+  const expanded = currentConsoleHeight > Math.round(window.innerHeight * 0.34);
+  setConsoleHeight(expanded ? 195 : Math.round(window.innerHeight * 0.55));
+};
+{
+  let saved = 0;
+  try { saved = Number(localStorage.getItem('charpipe_console_h')) || 0; } catch {}
+  if (saved >= 110) setConsoleHeight(saved, false);
+  else updateConsoleExpandLabel();
+}
+let dragStartY = 0;
+let dragStartH = 195;
+consoleResizer.addEventListener('pointerdown', (e) => {
+  dragStartY = e.clientY;
+  dragStartH = currentConsoleHeight;
+  consoleResizer.classList.add('dragging');
+  document.body.classList.add('resizing-console');
+  consoleResizer.setPointerCapture(e.pointerId);
+});
+consoleResizer.addEventListener('pointermove', (e) => {
+  if (!consoleResizer.classList.contains('dragging')) return;
+  setConsoleHeight(dragStartH + (dragStartY - e.clientY), false);
+});
+function endConsoleDrag(e) {
+  if (!consoleResizer.classList.contains('dragging')) return;
+  consoleResizer.classList.remove('dragging');
+  document.body.classList.remove('resizing-console');
+  if (consoleResizer.hasPointerCapture(e.pointerId)) consoleResizer.releasePointerCapture(e.pointerId);
+  setConsoleHeight(currentConsoleHeight, true);
+}
+consoleResizer.addEventListener('pointerup', endConsoleDrag);
+consoleResizer.addEventListener('pointercancel', endConsoleDrag);
+consoleResizer.addEventListener('dblclick', () => window.toggleConsoleHeight());
 resize();
 
 (function tick() {
@@ -733,24 +969,89 @@ let assetCache = { viewSets: [], glbs: [], prompts: [] };
 let currentJobId = null;
 let activeEventSource = null;
 
+let lastDoctorData = null;
+function escHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+window.copyInstallCmd = async (btn, cmd) => {
+  try {
+    await navigator.clipboard.writeText(cmd);
+    const prev = btn.textContent;
+    btn.textContent = lang === 'zh' ? '✓ 已复制' : '✓ Copied';
+    setTimeout(() => { btn.textContent = prev; }, 1800);
+  } catch {
+    appendLog(`[copy] ${cmd}\n`, 'sys');
+  }
+};
+function renderDoctor() {
+  if (!lastDoctorData) return;
+  const res = lastDoctorData;
+  document.getElementById('doctor-platform').textContent = res.platform;
+  const okCount = res.checks.filter((c) => c.ok).length;
+  const pill = document.getElementById('doctor-pill');
+  pill.textContent = `Doctor: ${okCount}/${res.checks.length} OK`;
+  pill.className = `pill-btn ${okCount === res.checks.length ? 'ok' : 'warn'}`;
+
+  const setupBar = document.getElementById('doctor-setup-bar');
+  const setupMsg = document.getElementById('doctor-setup-msg');
+  const autoBtn = document.getElementById('btn-setup-auto');
+  if (res.missingCount > 0) {
+    setupBar.classList.add('show');
+    setupMsg.textContent =
+      lang === 'zh'
+        ? `检测到 ${res.missingCount} 项未就绪`
+        : `${res.missingCount} missing dep${res.missingCount > 1 ? 's' : ''}`;
+    autoBtn.style.display = res.autoFixableCount > 0 ? 'inline-flex' : 'none';
+  } else {
+    setupBar.classList.remove('show');
+  }
+
+  const list = document.getElementById('doctor-list');
+  list.innerHTML = res.checks.map((c) => {
+    let actions = '';
+    if (!c.ok && c.install) {
+      const parts = [];
+      if (c.install.auto) {
+        parts.push(`<button class="mini-btn install" onclick="runAction('setup', { yes: true, only: '${c.id}' })">${I18N[lang].btn_item_install}</button>`);
+      }
+      if (c.install.display) {
+        parts.push(`<button class="mini-btn" data-cmd="${escHtml(c.install.display)}" onclick="copyInstallCmd(this, this.dataset.cmd)">${I18N[lang].btn_item_copy}</button>`);
+      }
+      if (c.install.url) {
+        parts.push(`<a class="mini-btn" href="${escHtml(c.install.url)}" target="_blank" rel="noopener noreferrer">${I18N[lang].btn_item_site}</a>`);
+      }
+      if (parts.length > 0) actions = `<div class="doc-actions">${parts.join('')}</div>`;
+    }
+    return `
+      <div class="doc-item">
+        <span class="dot ${c.ok ? 'ok' : 'miss'}"></span>
+        <div class="doc-meta">
+          <div class="doc-name">${escHtml(c.label)}</div>
+          <div class="doc-out">${escHtml(c.output)}</div>
+          ${actions}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
 window.loadDoctor = async () => {
   const pill = document.getElementById('doctor-pill');
   pill.textContent = 'Checking env...';
-  const res = await fetch('/api/doctor').then((r) => r.json());
-  document.getElementById('doctor-platform').textContent = res.platform;
-  const okCount = res.checks.filter((c) => c.ok).length;
-  pill.textContent = `Doctor: ${okCount}/${res.checks.length} OK`;
-  pill.className = `pill-btn ${okCount === res.checks.length ? 'ok' : 'warn'}`;
-  const list = document.getElementById('doctor-list');
-  list.innerHTML = res.checks.map((c) => `
-    <div class="doc-item">
-      <span class="dot ${c.ok ? 'ok' : 'miss'}"></span>
-      <div class="doc-meta">
-        <div class="doc-name">${c.label}</div>
-        <div class="doc-out">${c.output.replace(/</g, '&lt;')}</div>
-      </div>
-    </div>
-  `).join('');
+  lastDoctorData = await fetch('/api/doctor').then((r) => r.json());
+  renderDoctor();
+};
+
+window.loadDemo3D = async () => {
+  const demoChar = assetCache.demo?.character ?? assetCache.glbs?.[0];
+  if (!demoChar) return;
+  const gSel = document.getElementById('glb-select');
+  if (gSel) gSel.value = demoChar.url;
+  await loadGlbUrl(demoChar.url, demoChar.name, false);
+  const demoMotion = assetCache.demo?.motion;
+  if (demoMotion) {
+    await loadGlbUrl(demoMotion.url, demoMotion.name, true);
+  }
 };
 
 async function loadAssets() {
@@ -765,7 +1066,7 @@ async function loadAssets() {
   const gSel = document.getElementById('glb-select');
   gSel.innerHTML = assetCache.glbs.map((g) => `<option value="${g.url}">${g.name} (${(g.bytes / 1024).toFixed(0)} KB)</option>`).join('');
   if (assetCache.glbs.length > 0 && !activeRoot) {
-    loadGlbUrl(assetCache.glbs[0].url, assetCache.glbs[0].name);
+    await window.loadDemo3D();
   }
 }
 
@@ -829,7 +1130,10 @@ window.runAction = async (action, params) => {
     stopBtn.style.display = 'none';
     es.close();
     activeEventSource = null;
-    loadAssets();
+    loadAssets().then(() => {
+      if (action === 'demo' && d.exitCode === 0) window.loadDemo3D();
+    });
+    if (action === 'setup') loadDoctor();
   });
 };
 

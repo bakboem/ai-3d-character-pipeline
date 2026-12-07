@@ -66,12 +66,16 @@ npm install
 # 1. 一键检测 Node、Python、Blender、Codex CLI、Claude Tripo MCP 与 basisu 状态
 npm run doctor
 
+# （如存在缺失依赖）查看本机安装命令或一键自动补齐（自动适配 macOS brew / Windows winget / npm / MCP）
+npm run setup
+npm run setup -- --yes
+
 # 2. 用自带示例四视图跑零成本全流程演练（0 Codex 额度，0 Tripo 积分）
 npm run demo
 
 # 3. 启动内置本地 3D Web 工作台（5 阶段可视化操作 + Three.js 模型/线框/骨骼/动作检视器）
 npm run ui
-# -> 自动打开 http://127.0.0.1:4173（支持拖入任意 .glb 实时查线框、骨骼、挂点与动作）
+# -> 自动打开 http://127.0.0.1:4173（开箱自动加载冷面精灵 3D 成品模型 + 14 段动作库）
 ```
 
 确认环境就绪后，直接拿自带示例四视图跑出你的第一个真实 3D 绑骨 GLB：

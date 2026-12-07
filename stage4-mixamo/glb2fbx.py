@@ -6,6 +6,7 @@ the skinned mesh + armature without leaf bones or animations.
 Usage:
     blender -b --factory-startup -P stage4-mixamo/glb2fbx.py -- <in.glb> <out.fbx>
 """
+import os
 import sys
 import bpy
 
@@ -13,6 +14,14 @@ argv = sys.argv[sys.argv.index("--") + 1 :]
 if len(argv) < 2:
     raise SystemExit("Usage: blender -b --factory-startup -P stage4-mixamo/glb2fbx.py -- <in.glb> <out.fbx>")
 src, dst = argv[0], argv[1]
+if not os.path.isfile(src):
+    raise SystemExit(
+        f"Error: input GLB not found: {src}\n"
+        "Run Stage 2 (Tripo MCP --yes) and Stage 3 (Refine) first, or point to an existing decoded .glb file."
+    )
+out_dir = os.path.dirname(os.path.abspath(dst))
+if out_dir:
+    os.makedirs(out_dir, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)

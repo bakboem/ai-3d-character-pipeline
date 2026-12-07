@@ -19,6 +19,7 @@
     "charpipe": "node bin/charpipe.mjs",
     "ui": "node ui/server.mjs",
     "doctor": "node bin/charpipe.mjs doctor",
+    "setup": "node bin/charpipe.mjs setup",
     "demo": "node bin/charpipe.mjs demo",
     "typecheck": "tsc --noEmit",
     "concept": "node stage1-concept/concept.ts",

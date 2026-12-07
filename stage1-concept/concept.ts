@@ -180,6 +180,29 @@ function assertNoPaidCharge(usage: CodexUsage): void {
   }
 }
 
+function extractCodexMessage(events: string): string {
+  const messages: string[] = [];
+  for (const line of events.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('{')) continue;
+    try {
+      const ev = JSON.parse(trimmed) as {
+        type?: string;
+        message?: string;
+        error?: { message?: string };
+        item?: { type?: string; text?: string };
+      };
+      if (ev.item?.type === 'agent_message' && ev.item.text) messages.push(ev.item.text.trim());
+      else if (ev.type === 'error' && ev.message) messages.push(ev.message.trim());
+      else if (ev.error?.message) messages.push(ev.error.message.trim());
+    } catch {
+      // ignore non-JSON lines
+    }
+  }
+  const last = messages[messages.length - 1] ?? '';
+  return last.length > 360 ? `${last.slice(0, 360)}...` : last;
+}
+
 function requestImageCodex(
   prompt: string,
   references: string[],
@@ -210,10 +233,15 @@ function requestImageCodex(
       maxBuffer: 64 * 1024 * 1024,
     });
     const outFile = join(work, 'out.png');
-    if (!existsSync(outFile)) {
-      throw new Error('Codex did not produce out.png. Verify ChatGPT login via `codex login status`.');
-    }
     const original = /(\/[^\s'"]*\.codex\/generated_images\/[^\s'"]+\.png)/.exec(events)?.[1] ?? null;
+    const imagePath = existsSync(outFile) ? outFile : original && existsSync(original) ? original : null;
+    if (!imagePath) {
+      const reply = extractCodexMessage(events);
+      const hint = reply
+        ? `Codex reply: ${reply}`
+        : 'Verify ChatGPT login via `codex login status` or check whether the prompt requires a --ref image.';
+      throw new Error(`Codex did not produce out.png. ${hint}`);
+    }
     const usage = readCodexUsage(events);
     if (!skipQuotaCheck) {
       if (!usage) {
@@ -227,7 +255,7 @@ function requestImageCodex(
       );
     }
     return {
-      bytes: new Uint8Array(readFileSync(outFile)),
+      bytes: new Uint8Array(readFileSync(imagePath)),
       tool: 'codex-cli',
       model: version,
       original,

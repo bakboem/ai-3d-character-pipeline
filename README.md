@@ -66,12 +66,16 @@ npm install
 # 1. Check Node, Python, Blender, Codex CLI, Claude Tripo MCP & basisu readiness
 npm run doctor
 
+# (Optional) Preview or auto-install any missing local dependencies (macOS brew / Windows winget / npm / MCP)
+npm run setup
+npm run setup -- --yes
+
 # 2. Run zero-cost end-to-end dry-run (0 Codex quota, 0 Tripo credits)
 npm run demo
 
 # 3. Launch the built-in local Web Studio (5-stage workbench + Three.js 3D GLB/rig/anim viewer)
 npm run ui
-# -> opens http://127.0.0.1:4173 (drag & drop any .glb, inspect wireframe/bones/sockets/animations)
+# -> opens http://127.0.0.1:4173 (auto-loads the bundled 3D sample character + 14 motion clips)
 ```
 
 Ready to generate your first real 3D rigged GLB from the bundled sample?

@@ -15,7 +15,8 @@ import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { REPO_ROOT, checkCommand, loadConfig, resolveBlender } from '../lib/config.mjs';
+import { REPO_ROOT, loadConfig } from '../lib/config.mjs';
+import { VALID_CHECK_IDS, inspectEnvironment } from '../lib/env.mjs';
 
 const { values: opt } = parseArgs({
   options: {
@@ -65,7 +66,7 @@ function serveStaticFile(res, fullPath) {
   const ext = extname(fullPath).toLowerCase();
   res.writeHead(200, {
     'Content-Type': MIME[ext] ?? 'application/octet-stream',
-    'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=300',
+    'Cache-Control': 'no-store',
   });
   res.end(readFileSync(fullPath));
 }
@@ -79,46 +80,13 @@ function safeJoin(baseDir, subPath) {
 
 function runDoctorJson() {
   const { config, configPath } = loadConfig();
-  const blender = resolveBlender(config);
-  const claudeCheck = checkCommand('claude', ['--version']);
-  let tripoMcp = { ok: false, output: 'claude CLI not found' };
-  if (claudeCheck.ok) {
-    const mcp = checkCommand('claude', ['mcp', 'list']);
-    const tripoLine = mcp.raw
-      .split('\n')
-      .map((l) => l.trim())
-      .find((l) => /\btripo\b/i.test(l));
-    tripoMcp =
-      mcp.ok && tripoLine
-        ? { ok: true, output: tripoLine }
-        : {
-            ok: false,
-            output: 'claude mcp add --transport http --scope user --client-id studio-claude-code --callback-port 3000 tripo https://msapi.tripo3d.ai/mcp',
-          };
-  }
-  return {
-    platform: `${process.platform} (${process.arch})`,
-    configPath: configPath ?? null,
-    checks: [
-      { id: 'node', label: 'Node.js (>=22.6)', ...checkCommand('node', ['--version']) },
-      { id: 'python3', label: 'Python 3', ...checkCommand('python3', ['--version']) },
-      {
-        id: 'blender',
-        label: 'Blender (4.x / 5.x)',
-        ...(blender ? checkCommand(blender, ['--version']) : { ok: false, output: 'not found (set BLENDER_BIN)' }),
-      },
-      { id: 'codex', label: 'Codex CLI', ...checkCommand('codex', ['--version']) },
-      { id: 'codex_login', label: 'Codex ChatGPT Login', ...checkCommand('codex', ['login', 'status']) },
-      { id: 'claude', label: 'Claude Code CLI', ...claudeCheck },
-      { id: 'tripo_mcp', label: 'Tripo Studio MCP', ...tripoMcp },
-      { id: 'basisu', label: 'basisu (KTX2, optional)', ...checkCommand('basisu', ['-version']) },
-    ],
-  };
+  return inspectEnvironment(config, configPath);
 }
 
 function scanAssets() {
   const viewSets = [];
   const glbs = [];
+  const anims = [];
   const prompts = [];
 
   function walk(dir, depth = 0) {
@@ -131,7 +99,7 @@ function scanAssets() {
         name: rel,
         views: ['front', 'left', 'back', 'right'].filter((v) => names.has(`${v}.png`)).map((v) => ({
           view: v,
-          url: `/files/${rel}/${v}.png`,
+          url: `/files/${rel}/${v}.png?v=${Math.floor(statSync(join(dir, `${v}.png`)).mtimeMs)}`,
         })),
       });
     }
@@ -143,7 +111,9 @@ function scanAssets() {
       } else if (e.name.endsWith('.glb')) {
         const rel = relative(REPO_ROOT, full).replace(/\\/g, '/');
         const st = statSync(full);
-        glbs.push({ name: rel, url: `/files/${rel}`, bytes: st.size });
+        const item = { name: rel, url: `/files/${rel}?v=${Math.floor(st.mtimeMs)}`, bytes: st.size };
+        if (/_motion\.glb$/i.test(e.name) || rel.includes('/animations/')) anims.push(item);
+        else glbs.push(item);
       } else if (e.name.endsWith('.md') && dir.includes('prompts')) {
         const rel = relative(REPO_ROOT, full).replace(/\\/g, '/');
         if (!rel.endsWith('README.md')) prompts.push(rel);
@@ -160,7 +130,28 @@ function scanAssets() {
     glbs.push({ name: 'stage4-mixamo/biped_skeleton.glb', url: '/files/stage4-mixamo/biped_skeleton.glb', bytes: statSync(skel).size });
   }
 
-  return { viewSets, glbs, prompts };
+  glbs.sort((a, b) => {
+    const rank = (g) =>
+      g.name === 'examples/sample-character/sample_ranger.glb'
+        ? 0
+        : g.name.startsWith('workspace/')
+          ? 1
+          : g.name.startsWith('examples/')
+            ? 2
+            : 3;
+    return rank(a) - rank(b) || a.name.localeCompare(b.name);
+  });
+
+  prompts.sort((a, b) => {
+    const rank = (p) =>
+      p === 'prompts/multiview/character_front.md' ? 0 : p.startsWith('prompts/multiview/') ? 1 : 2;
+    return rank(a) - rank(b) || a.localeCompare(b);
+  });
+
+  const demoChar = glbs.find((g) => g.name === 'examples/sample-character/sample_ranger.glb') ?? glbs[0] ?? null;
+  const demoMotion = anims.find((a) => a.name === 'examples/sample-character/sample_ranger_motion.glb') ?? anims[0] ?? null;
+
+  return { viewSets, glbs, anims, prompts, demo: { character: demoChar, motion: demoMotion } };
 }
 
 function buildCharpipeArgs(payload) {
@@ -170,6 +161,18 @@ function buildCharpipeArgs(payload) {
       return ['demo'];
     case 'doctor':
       return ['doctor'];
+    case 'setup': {
+      const args = ['setup'];
+      if (params.only) {
+        const clean = String(params.only)
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => VALID_CHECK_IDS.has(s));
+        if (clean.length > 0) args.push('--only', clean.join(','));
+      }
+      if (params.yes) args.push('--yes');
+      return args;
+    }
     case 'concept-gen': {
       const args = ['concept', 'gen', '--prompt', String(params.prompt || 'prompts/multiview/character_front.md'), '--out', String(params.out || 'workspace/concepts/hero_01/front.png')];
       if (params.ref) args.push('--ref', String(params.ref));
