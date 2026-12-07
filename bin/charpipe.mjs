@@ -3,8 +3,8 @@
  * charpipe — Unified CLI for ai-3d-character-pipeline.
  *
  * Stages:
- *   1. concept   Codex CLI concept/4-view generation, arm masking & review sheets
- *   2. tripo     Tripo Studio MCP 3D generation + rigging, GLB validation & renders
+ *   1. concept   Multi-agent concept/4-view generation (Codex CLI recommended, custom/OpenAI/manual), arm masking & review sheets
+ *   2. tripo     Tripo Studio MCP 3D generation + rigging (any MCP host/CLI; Claude Code recommended), GLB validation & renders
  *   3. refine    Blender rigging/weight refinement, sockets & GLB optimization
  *   4. mixamo    GLB->FBX upload prep, download collector, T-to-A baking & preview
  *   5. motion    Animation repair & QA toolkit (grounding, in-place, mirror, wrist...)
@@ -39,13 +39,13 @@ function printHelp() {
 
 Usage:
   charpipe ui [--port 4173]             Launch local Web Studio (5-stage workbench + Three.js 3D viewer)
-  charpipe doctor                       Check local dependencies (node, python3, blender, codex, claude MCP, basisu)
-  charpipe setup [--yes] [--only ids]   Show or auto-install missing local dependencies (brew/winget/npm/MCP)
+  charpipe doctor                       Check core tools (node, python3, blender, basisu) & detected AI agents/MCP hosts
+  charpipe setup [--yes] [--core-only]  Show or auto-install missing tools (supports --only <id,...>)
   charpipe demo                         Run a zero-cost end-to-end dry-run using examples/sample-character/
   charpipe init                         Create pipeline.config.json in current directory
 
-  Stage 1 — Concept Generation (Codex CLI):
-    charpipe concept gen [args...]      Generate concept image via Codex CLI (subscription guard)
+  Stage 1 — Concept Generation (Any Agent · Codex CLI Recommended):
+    charpipe concept gen [args...]      Generate concept image (--engine codex|custom|openai|manual)
     charpipe concept mask-arms [args]   Auto-mask arms/fists on A-pose front view for back-view ref
     charpipe concept mask-poly [args]   Mask polygon regions with background color
     charpipe concept batch [args...]    Batch-generate multi-view / outfit composites from a JSON spec
@@ -130,15 +130,24 @@ if (group === 'init') {
 if (group === 'doctor') {
   const env = inspectEnvironment(config, configPath);
   console.log(`Platform: ${env.platform}`);
-  console.log(`Config:   ${env.configPath ?? '(using defaults; run "charpipe init" to customize)'}\n`);
-  for (const c of env.checks) {
-    console.log(`  [${c.ok ? 'OK  ' : 'MISS'}] ${c.id.padEnd(13)} ${c.output}`);
+  console.log(`Config:   ${env.configPath ?? '(using defaults; run "charpipe init" to customize)'}`);
+  console.log(`Core:     ${env.coreOkCount}/${env.coreTotalCount} ready  |  Detected Agent CLIs: ${env.detectedAgents.length ? env.detectedAgents.join(', ') : 'none (manual/IDE agent mode supported)'}\n`);
+  console.log('Core Pipeline Dependencies:');
+  for (const c of env.checks.filter((x) => x.group === 'core')) {
+    const tag = c.ok ? 'OK  ' : c.optional ? 'OPT ' : 'MISS';
+    console.log(`  [${tag}] ${c.id.padEnd(13)} ${c.output}`);
+  }
+  console.log('\nAI Agent & MCP Backends (Any Agent Compatible — Codex & Claude are Recommended Presets):');
+  for (const c of env.checks.filter((x) => x.group === 'agent')) {
+    const tag = c.ok ? 'OK  ' : c.recommended ? 'REC ' : 'OPT ';
+    console.log(`  [${tag}] ${c.id.padEnd(13)} ${c.output}`);
   }
   if (env.missingCount > 0) {
     console.log('\nQuick setup:');
     console.log('  Preview install commands:  node bin/charpipe.mjs setup');
     if (env.autoFixableCount > 0) {
-      console.log('  Auto-install missing deps: node bin/charpipe.mjs setup --yes');
+      console.log('  Auto-install missing:      node bin/charpipe.mjs setup --yes');
+      console.log('  Core tools only (no CLI):  node bin/charpipe.mjs setup --yes --core-only');
     }
   }
   if (!resolveBlender(config)) {
@@ -153,11 +162,14 @@ if (group === 'doctor') {
 if (group === 'setup') {
   const setupArgs = [sub, ...rest].filter(Boolean);
   let yes = false;
+  let coreOnly = false;
   let onlyIds = [];
   for (let i = 0; i < setupArgs.length; i++) {
     const a = setupArgs[i];
     if (a === '--yes' || a === '-y') {
       yes = true;
+    } else if (a === '--core-only') {
+      coreOnly = true;
     } else if (a === '--only' && setupArgs[i + 1]) {
       onlyIds = setupArgs[++i]
         .split(',')
@@ -171,7 +183,7 @@ if (group === 'setup') {
         .filter((s) => VALID_CHECK_IDS.has(s));
     }
   }
-  process.exit(runSetupCommand({ yes, onlyIds, config, configPath }));
+  process.exit(runSetupCommand({ yes, onlyIds, coreOnly, config, configPath }));
 }
 
 if (group === 'demo') {
@@ -196,7 +208,7 @@ if (group === 'demo') {
   console.log('  [OK] examples/sample-character/sample_ranger.glb + sample_ranger_motion.glb (3D + motion preview)');
   console.log('  [OK] stage4-mixamo/biped_skeleton.glb (24-node Mixamo hierarchy)\n');
 
-  console.log('[Step 2/4] Stage 1 dry-run (Codex CLI concept plan — 0 quota spent)...');
+  console.log('[Step 2/4] Stage 1 dry-run (Concept generation plan — 0 quota spent)...');
   const r1 = spawnSync('node', [
     resolve(REPO_ROOT, 'stage1-concept/concept.ts'),
     '--prompt', promptFile,
@@ -213,7 +225,7 @@ if (group === 'demo') {
   ], { stdio: 'inherit' });
   if (r2.status !== 0) process.exit(r2.status ?? 1);
 
-  console.log('\n[Step 4/4] Ready! Run the real Tripo Studio MCP generation on the bundled sample with:');
+  console.log('\n[Step 4/4] Ready! Run real Stage 2 generation via any MCP agent (auto-detects Claude/Codex/Gemini or use --runner manual):');
   console.log('  node bin/charpipe.mjs tripo mcp --name sample_ranger --input-dir examples/sample-character --out-dir workspace/tripo/sample_ranger --yes');
   console.log('  (Estimated cost: ~130 Tripo credits, ~86s Tripo server time)\n');
   process.exit(0);

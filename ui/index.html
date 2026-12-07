@@ -49,16 +49,18 @@
     .pill-btn.ok { border-color: rgba(63,185,80,.45); color: #7ee787; }
     .pill-btn.warn { border-color: rgba(210,153,34,.5); color: #f0b72f; }
     .pill-btn.tripo {
-      border-color: rgba(163,113,247,.55);
-      background: rgba(163,113,247,.14);
-      color: #d2a8ff;
+      padding: 4px 10px;
+      border-color: rgba(255,208,0,.42);
+      background: #141a23;
+      color: #ffd000;
     }
     .pill-btn.tripo:hover {
-      border-color: #bc8cff;
-      background: rgba(163,113,247,.26);
-      color: #fff;
+      border-color: #ffd000;
+      background: #1c2432;
+      color: #ffe066;
     }
-    .tripo-icon { width: 13px; height: 13px; flex-shrink: 0; }
+    .tripo-wordmark { height: 14px; width: auto; display: block; }
+    .tripo-arrow { font-size: 11px; line-height: 1; opacity: .85; }
 
     /* Sidebar */
     .sidebar {
@@ -105,9 +107,11 @@
     .btn.tripo-link {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
       flex: 0 0 auto; white-space: nowrap; text-decoration: none; text-align: center;
-      background: rgba(163,113,247,.14); border-color: rgba(163,113,247,.45); color: #d2a8ff;
+      padding: 8px 12px; min-height: 34.5px;
+      background: #141a23; border-color: rgba(255,208,0,.45); color: #ffd000;
     }
-    .btn.tripo-link:hover { background: rgba(163,113,247,.25); border-color: #bc8cff; color: #fff; }
+    .btn.tripo-link:hover { background: #1c2432; border-color: #ffd000; color: #ffe066; }
+    .btn.tripo-link .tripo-wordmark { height: 13px; }
 
     /* Doctor list */
     .doc-item {
@@ -117,6 +121,12 @@
     .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
     .dot.ok { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
     .dot.miss { background: var(--amber); }
+    .dot.opt { background: #4b5563; }
+    .doc-group-hd {
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .45px;
+      color: var(--muted); margin-top: 6px; padding-left: 2px;
+    }
+    .doc-group-hd:first-child { margin-top: 0; }
     .doc-meta { min-width: 0; flex: 1; }
     .doc-name { font-weight: 700; font-size: 12px; }
     .doc-out { font-family: var(--mono); font-size: 10.5px; color: var(--muted); word-break: break-all; margin-top: 2px; }
@@ -148,7 +158,7 @@
     }
 
     /* 3D Viewport */
-    .viewport-wrap { position: relative; background: radial-gradient(circle at 50% 35%, #192231 0%, #0b0f14 78%); overflow: hidden; }
+    .viewport-wrap { position: relative; min-width: 0; background: radial-gradient(circle at 50% 35%, #192231 0%, #0b0f14 78%); overflow: hidden; }
     #three-canvas { width: 100%; height: 100%; display: block; }
     .vp-toolbar {
       position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between;
@@ -200,7 +210,7 @@
 
     /* Console */
     .console {
-      position: relative; background: #090d12; border-top: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0;
+      position: relative; min-width: 0; background: #090d12; border-top: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0;
     }
     .console-resizer {
       position: absolute; top: -4px; left: 0; right: 0; height: 8px; cursor: ns-resize; z-index: 15;
@@ -225,6 +235,41 @@
     .log-err { color: #ff7b72; }
     .log-sys { color: #7ee787; }
     .cost-pill { font-size: 11px; color: #f0b72f; background: rgba(210,153,34,.14); border: 1px solid rgba(210,153,34,.35); padding: 2px 7px; border-radius: 6px; font-weight: 700; }
+
+    /* Browser Light Mode Adaptation */
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f6f8fa;
+        --panel: #ffffff;
+        --panel-2: #f6f8fa;
+        --border: #d0d7de;
+        --text: #1f2328;
+        --muted: #59636e;
+        --blue: #0969da;
+      }
+      .tabs { background: #eef1f5; }
+      .pill-btn:hover { background: #eaeef2; }
+      .pill-btn.ok { border-color: rgba(26,127,55,.45); color: #1a7f37; }
+      .pill-btn.warn { border-color: rgba(154,103,0,.45); color: #9a6700; }
+      .pill-btn.tripo, .btn.tripo-link {
+        background: #ffffff; border-color: rgba(217,155,0,.6); color: #b58100;
+      }
+      .pill-btn.tripo:hover, .btn.tripo-link:hover {
+        background: #fffbeb; border-color: #d99b00; color: #8c6200;
+      }
+      .btn { background: #ffffff; color: var(--text); }
+      .btn:hover { background: #f0f3f6; }
+      .doc-item { background: #ffffff; border-color: #d0d7de; }
+      .mini-btn { background: #f3f4f6; color: var(--text); }
+      .mini-btn:hover { background: #eaeef2; }
+      .mini-btn.install { background: rgba(26,127,55,.12); border-color: rgba(26,127,55,.45); color: #1a7f37; }
+      .mini-btn.install:hover { background: #1a7f37; color: #ffffff; }
+      .console { background: #f6f8fa; }
+      .console-body { color: #1f2328; }
+      .log-sys { color: #1a7f37; }
+      .log-err { color: #cf222e; }
+      .cost-pill { color: #9a6700; background: rgba(210,153,34,.14); border-color: rgba(154,103,0,.35); }
+    }
   </style>
 </head>
 <body>
@@ -236,12 +281,11 @@
       <span>charpipe Studio</span>
       <span class="tag">5-Stage 3D Pipeline</span>
       <a class="pill-btn tripo" href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer" title="Open Tripo Studio">
-        <svg class="tripo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/>
-          <path d="m3 7 9 5 9-5"/>
-          <path d="M12 22V12"/>
-        </svg>
-        <span data-i18n="top_tripo_btn">Tripo Studio ↗</span>
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="/files/docs/assets/tripo-logo-light.png" />
+          <img class="tripo-wordmark" src="/files/docs/assets/tripo-logo-dark.png" alt="Tripo Studio" />
+        </picture>
+        <span class="tripo-arrow" aria-hidden="true">↗</span>
       </a>
     </div>
     <div class="top-actions">
@@ -256,7 +300,7 @@
   <aside class="sidebar">
     <nav class="tabs">
       <button class="tab active" data-tab="doctor" onclick="switchTab('doctor')" data-i18n="tab_doctor">Doctor</button>
-      <button class="tab" data-tab="s1" onclick="switchTab('s1')">S1 Codex</button>
+      <button class="tab" data-tab="s1" onclick="switchTab('s1')" data-i18n="tab_s1">S1 Concept</button>
       <button class="tab" data-tab="s2" onclick="switchTab('s2')">S2 Tripo</button>
       <button class="tab" data-tab="s3" onclick="switchTab('s3')">S3 Refine</button>
       <button class="tab" data-tab="s4" onclick="switchTab('s4')">S4 Mixamo</button>
@@ -296,7 +340,7 @@
       </div>
     </section>
 
-    <!-- Tab 1: Stage 1 Codex -->
+    <!-- Tab 1: Stage 1 Concept (Any Agent) -->
     <section id="pane-s1" class="pane">
       <div class="card">
         <div class="card-title">
@@ -306,7 +350,18 @@
         <div id="view-grid" class="view-grid"></div>
       </div>
       <div class="card">
-        <div class="card-title"><span data-i18n="s1_gen_title">Codex CLI Concept Generator</span><span class="tag">$0 API</span></div>
+        <div class="card-title"><span data-i18n="s1_gen_title">Concept Image Generator</span><span class="tag">Any Agent</span></div>
+        <label><span data-i18n="s1_engine_label">Agent / Engine</span>
+          <select id="s1-engine" onchange="toggleCustomInputs()">
+            <option value="codex" selected>Codex CLI (Recommended · $0 API)</option>
+            <option value="manual">Any Agent / Export Prompt (Antigravity, Cursor, Web)</option>
+            <option value="custom">Custom Agent CLI (--agent-cmd)</option>
+            <option value="openai">OpenAI-Compatible Image API (Paid)</option>
+          </select>
+        </label>
+        <label id="s1-agent-cmd-wrap" style="display:none;">Custom Agent Command
+          <input id="s1-agent-cmd" type="text" placeholder="e.g. my-agent-gen --out {out}" />
+        </label>
         <label>Prompt Template
           <select id="s1-prompt"></select>
         </label>
@@ -316,7 +371,7 @@
         <label>Reference Image (optional)
           <input id="s1-ref" type="text" placeholder="e.g. examples/sample-character/front.png" />
         </label>
-        <label class="check-row"><input id="s1-yes" type="checkbox" /> <span data-i18n="chk_exec_codex">Execute (--yes, uses ChatGPT subscription quota)</span></label>
+        <label class="check-row"><input id="s1-yes" type="checkbox" /> <span data-i18n="chk_exec_codex">Execute (--yes; unchecked = dry-run, manual exports prompt)</span></label>
         <button class="btn blue" onclick="runStage1()" data-i18n="btn_run_s1">Run Stage 1 Concept</button>
       </div>
     </section>
@@ -329,8 +384,21 @@
           <span class="cost-pill">~130 cr · ~86s</span>
         </div>
         <div class="muted" data-i18n="s2_desc">
-          2-step headless flow: smart_mesh Nexus v2 (20K tris + 4K texture) → Mixamo biped auto-rig → GLB delivery check.
+          2-step headless flow via any MCP agent: smart_mesh Nexus v2 (20K tris + 4K texture) → Mixamo biped auto-rig → GLB delivery check.
         </div>
+        <label><span data-i18n="s2_runner_label">MCP Agent Runner</span>
+          <select id="s2-runner" onchange="toggleCustomInputs()">
+            <option value="auto" selected>Auto-Detect Agent CLI (Claude / Codex / Gemini)</option>
+            <option value="claude">Claude Code CLI (Recommended)</option>
+            <option value="codex">Codex CLI (MCP)</option>
+            <option value="gemini">Gemini CLI (MCP)</option>
+            <option value="manual">Any IDE Agent / Export MCP Brief (Antigravity, Cursor...)</option>
+            <option value="custom">Custom MCP CLI (--runner-cmd)</option>
+          </select>
+        </label>
+        <label id="s2-runner-cmd-wrap" style="display:none;">Custom MCP Command
+          <input id="s2-runner-cmd" type="text" placeholder="e.g. my-mcp-cli --mcp tripo" />
+        </label>
         <label>Asset Name
           <input id="s2-name" type="text" value="sample_ranger" />
         </label>
@@ -349,7 +417,13 @@
         <label class="check-row"><input id="s2-yes" type="checkbox" /> <span data-i18n="chk_exec_tripo">Execute (--yes, spends ~130 Tripo credits)</span></label>
         <div class="row">
           <button class="btn primary" onclick="runStage2()" data-i18n="btn_run_s2">Run Tripo MCP Pipeline</button>
-          <a class="btn tripo-link" href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer" data-i18n="btn_open_tripo">Open Tripo ↗</a>
+          <a class="btn tripo-link" href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer" title="Open Tripo Studio">
+            <picture>
+              <source media="(prefers-color-scheme: light)" srcset="/files/docs/assets/tripo-logo-light.png" />
+              <img class="tripo-wordmark" src="/files/docs/assets/tripo-logo-dark.png" alt="Tripo Studio" />
+            </picture>
+            <span class="tripo-arrow" aria-hidden="true">↗</span>
+          </a>
         </div>
       </div>
     </section>
@@ -513,17 +587,20 @@ const I18N = {
   en: {
     top_tripo_btn: 'Tripo Studio ↗',
     tab_doctor: 'Doctor',
+    tab_s1: 'S1 Concept',
     quick_demo_title: 'Zero-Cost Quick Verification',
-    quick_demo_desc: 'Runs a full dry-run across Stage 1 (Codex) & Stage 2 (Tripo MCP) and loads the bundled Cold Elf Ranger 3D character + animations with zero credits.',
+    quick_demo_desc: 'Runs a full dry-run across Stage 1 (Any Agent) & Stage 2 (Tripo MCP) and loads the bundled Cold Elf Ranger 3D character + animations with zero credits.',
     btn_view_3d: 'View 3D Demo',
     btn_run_demo: 'Run Zero-Cost Demo',
     btn_recheck: 'Recheck Env',
     env_checks_title: 'Local Environment Doctor',
     s1_views_title: '4-View Orthographic Preview',
-    s1_gen_title: 'Codex CLI Concept Generator',
-    chk_exec_codex: 'Execute (--yes, uses ChatGPT subscription quota)',
+    s1_gen_title: 'Concept Image Generator',
+    s1_engine_label: 'Agent / Engine',
+    chk_exec_codex: 'Execute (--yes; unchecked = dry-run, manual exports prompt)',
     btn_run_s1: 'Run Stage 1 Concept',
-    s2_desc: '2-step headless flow: smart_mesh Nexus v2 (20K tris + 4K texture) → Mixamo biped auto-rig → GLB delivery check.',
+    s2_desc: '2-step headless flow via any MCP agent: smart_mesh Nexus v2 (20K tris + 4K texture) → Mixamo biped auto-rig → GLB delivery check.',
+    s2_runner_label: 'MCP Agent Runner',
     chk_exec_tripo: 'Execute (--yes, spends ~130 Tripo credits)',
     btn_run_s2: 'Run Tripo MCP Pipeline',
     btn_open_tripo: 'Open Tripo ↗',
@@ -545,17 +622,20 @@ const I18N = {
   zh: {
     top_tripo_btn: '打开 Tripo Studio ↗',
     tab_doctor: '环境体检',
+    tab_s1: 'S1 出图',
     quick_demo_title: '零积分快速跑通验证',
-    quick_demo_desc: '零额度演练 Stage 1（Codex）与 Stage 2（Tripo MCP），并直接加载内置的冷面精灵 3D 成品角色与动作库。',
+    quick_demo_desc: '零额度演练 Stage 1（任意 Agent）与 Stage 2（Tripo MCP），并直接加载内置的冷面精灵 3D 成品角色与动作库。',
     btn_view_3d: '查看 3D 演示',
     btn_run_demo: '运行零成本演练',
     btn_recheck: '重新体检',
     env_checks_title: '本机环境依赖体检',
     s1_views_title: '正交四视图预览',
-    s1_gen_title: 'Codex CLI 概念出图',
-    chk_exec_codex: '正式执行（--yes，消耗 ChatGPT 订阅额度）',
+    s1_gen_title: '概念出图（兼容任意 Agent）',
+    s1_engine_label: '出图 Agent / 引擎',
+    chk_exec_codex: '正式执行（--yes；不勾为演练，manual 模式直接导出提示词）',
     btn_run_s1: '运行阶段 1 出图',
-    s2_desc: '两步无头建模：smart_mesh Nexus v2（2 万面 + 4K 贴图）→ Mixamo 人形绑骨 → GLB 收货质检。',
+    s2_desc: '支持任意 MCP Agent 驱动：smart_mesh Nexus v2（2 万面 + 4K 贴图）→ Mixamo 人形绑骨 → GLB 收货质检。',
+    s2_runner_label: 'MCP 驱动 Agent',
     chk_exec_tripo: '正式执行（--yes，约消耗 130 Tripo 积分）',
     btn_run_s2: '运行 Tripo MCP 建构',
     btn_open_tripo: '前往 Tripo 官网 ↗',
@@ -987,10 +1067,12 @@ function renderDoctor() {
   if (!lastDoctorData) return;
   const res = lastDoctorData;
   document.getElementById('doctor-platform').textContent = res.platform;
-  const okCount = res.checks.filter((c) => c.ok).length;
   const pill = document.getElementById('doctor-pill');
-  pill.textContent = `Doctor: ${okCount}/${res.checks.length} OK`;
-  pill.className = `pill-btn ${okCount === res.checks.length ? 'ok' : 'warn'}`;
+  const agentCount = (res.detectedAgents || []).length;
+  pill.textContent = res.coreReady
+    ? `Core: ${res.coreOkCount}/${res.coreTotalCount} OK${agentCount ? ` · ${agentCount} Agent${agentCount > 1 ? 's' : ''}` : ''}`
+    : `Core: ${res.coreOkCount}/${res.coreTotalCount} OK`;
+  pill.className = `pill-btn ${res.coreReady ? 'ok' : 'warn'}`;
 
   const setupBar = document.getElementById('doctor-setup-bar');
   const setupMsg = document.getElementById('doctor-setup-msg');
@@ -999,15 +1081,18 @@ function renderDoctor() {
     setupBar.classList.add('show');
     setupMsg.textContent =
       lang === 'zh'
-        ? `检测到 ${res.missingCount} 项未就绪`
-        : `${res.missingCount} missing dep${res.missingCount > 1 ? 's' : ''}`;
+        ? res.missingCoreCount > 0
+          ? `缺少 ${res.missingCoreCount} 项核心工具`
+          : `${res.missingCount} 项推荐预设未装（可选）`
+        : res.missingCoreCount > 0
+          ? `${res.missingCoreCount} core tool${res.missingCoreCount > 1 ? 's' : ''} missing`
+          : `${res.missingCount} recommended preset${res.missingCount > 1 ? 's' : ''} optional`;
     autoBtn.style.display = res.autoFixableCount > 0 ? 'inline-flex' : 'none';
   } else {
     setupBar.classList.remove('show');
   }
 
-  const list = document.getElementById('doctor-list');
-  list.innerHTML = res.checks.map((c) => {
+  const renderItem = (c) => {
     let actions = '';
     if (!c.ok && c.install) {
       const parts = [];
@@ -1022,9 +1107,10 @@ function renderDoctor() {
       }
       if (parts.length > 0) actions = `<div class="doc-actions">${parts.join('')}</div>`;
     }
+    const dotCls = c.ok ? 'ok' : c.group === 'core' && !c.optional ? 'miss' : 'opt';
     return `
       <div class="doc-item">
-        <span class="dot ${c.ok ? 'ok' : 'miss'}"></span>
+        <span class="dot ${dotCls}"></span>
         <div class="doc-meta">
           <div class="doc-name">${escHtml(c.label)}</div>
           <div class="doc-out">${escHtml(c.output)}</div>
@@ -1032,7 +1118,17 @@ function renderDoctor() {
         </div>
       </div>
     `;
-  }).join('');
+  };
+
+  const coreItems = res.checks.filter((c) => c.group === 'core');
+  const agentItems = res.checks.filter((c) => c.group === 'agent');
+  const list = document.getElementById('doctor-list');
+  list.innerHTML = `
+    <div class="doc-group-hd">${lang === 'zh' ? '核心本地工具（必需）' : 'Core Pipeline Tools (Required)'}</div>
+    ${coreItems.map(renderItem).join('')}
+    <div class="doc-group-hd">${lang === 'zh' ? 'AI Agent 与 MCP（兼容任意 Agent · 推荐预设）' : 'AI Agents & MCP (Any Agent · Recommended Presets)'}</div>
+    ${agentItems.map(renderItem).join('')}
+  `;
 }
 
 window.loadDoctor = async () => {
@@ -1143,13 +1239,26 @@ window.stopJob = async () => {
   appendLog('\n[stopped by user]\n', 'stderr');
 };
 
+window.toggleCustomInputs = () => {
+  const s1Eng = document.getElementById('s1-engine')?.value;
+  const s2Run = document.getElementById('s2-runner')?.value;
+  const w1 = document.getElementById('s1-agent-cmd-wrap');
+  const w2 = document.getElementById('s2-runner-cmd-wrap');
+  if (w1) w1.style.display = s1Eng === 'custom' ? 'flex' : 'none';
+  if (w2) w2.style.display = s2Run === 'custom' ? 'flex' : 'none';
+};
+
 window.runStage1 = () => window.runAction('concept-gen', {
+  engine: document.getElementById('s1-engine').value,
+  agentCmd: document.getElementById('s1-agent-cmd').value.trim(),
   prompt: document.getElementById('s1-prompt').value,
   out: document.getElementById('s1-out').value,
   ref: document.getElementById('s1-ref').value.trim(),
   yes: document.getElementById('s1-yes').checked,
 });
 window.runStage2 = () => window.runAction('tripo-mcp', {
+  runner: document.getElementById('s2-runner').value,
+  runnerCmd: document.getElementById('s2-runner-cmd').value.trim(),
   name: document.getElementById('s2-name').value.trim(),
   inputDir: document.getElementById('s2-in').value.trim(),
   outDir: document.getElementById('s2-out').value.trim(),

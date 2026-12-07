@@ -163,6 +163,7 @@ function buildCharpipeArgs(payload) {
       return ['doctor'];
     case 'setup': {
       const args = ['setup'];
+      if (params.coreOnly) args.push('--core-only');
       if (params.only) {
         const clean = String(params.only)
           .split(',')
@@ -174,20 +175,35 @@ function buildCharpipeArgs(payload) {
       return args;
     }
     case 'concept-gen': {
-      const args = ['concept', 'gen', '--prompt', String(params.prompt || 'prompts/multiview/character_front.md'), '--out', String(params.out || 'workspace/concepts/hero_01/front.png')];
+      const engine = ['codex', 'custom', 'manual', 'openai'].includes(String(params.engine))
+        ? String(params.engine)
+        : 'codex';
+      const args = [
+        'concept', 'gen',
+        '--engine', engine,
+        '--prompt', String(params.prompt || 'prompts/multiview/character_front.md'),
+        '--out', String(params.out || 'workspace/concepts/hero_01/front.png'),
+      ];
+      if (engine === 'custom' && params.agentCmd) args.push('--agent-cmd', String(params.agentCmd));
       if (params.ref) args.push('--ref', String(params.ref));
       if (params.landscape) args.push('--landscape');
+      if (engine === 'openai' && params.yes) args.push('--allow-paid');
       if (params.yes) args.push('--yes');
       return args;
     }
     case 'tripo-mcp': {
+      const runner = ['auto', 'claude', 'codex', 'gemini', 'custom', 'manual'].includes(String(params.runner))
+        ? String(params.runner)
+        : 'auto';
       const args = [
         'tripo', 'mcp',
         '--name', String(params.name || 'sample_ranger'),
         '--input-dir', String(params.inputDir || 'examples/sample-character'),
         '--out-dir', String(params.outDir || 'workspace/tripo/sample_ranger'),
+        '--runner', runner,
         '--face-limit', String(params.faceLimit || 20000),
       ];
+      if (runner === 'custom' && params.runnerCmd) args.push('--runner-cmd', String(params.runnerCmd));
       if (params.noRig) args.push('--no-rig');
       if (params.yes) args.push('--yes');
       return args;
