@@ -2,29 +2,20 @@
 
 Copyright (c) 2026 bakboem / senk.dev. All rights reserved.
 
-While the **source code, scripts, CLI tools, Web Studio UI, and documentation text** in this repository are licensed under the [MIT License](../../LICENSE), the **bundled character art, 3D model, and demo motion** listed below are **excluded from the MIT License**:
+While the **source code, scripts, CLI tools, Web Studio UI, and documentation** in this repository are licensed under the [MIT License](../../LICENSE), the **bundled character art, 3D models, animations, and showcase media** listed below are **excluded from the MIT License**:
 
 - `examples/sample-character/*.png` (4-view character concept art)
 - `examples/sample-character/sample_ranger.glb` (3D character mesh, rig & textures)
-- `examples/sample-character/sample_ranger_motion.glb` (demo animation library baked from Mixamo packs via `clips.map`)
-
-`clips.map` is a bake *recipe* (clip name mapping) and may be copied as documentation.
-
-`sample_ranger_motion.glb` **is Mixamo-derived**. Mixamo clips may be used in a shipped game. This file is included so `npm run demo` and charpipe Studio can preview the pipeline locally. It is **not** a Mixamo asset pack for redistribution, and must **not** be used to train ML models.
-
-## Third-party marks in `docs/assets/`
-
-`docs/assets/tripo-logo-dark.png` and `docs/assets/tripo-logo-light.png` are **Tripo / VAST** brand marks. They are **not** bakboem copyrighted works, are **not** covered by the All Rights Reserved claim above, and remain the property of their owners. They appear only to identify the Tripo Studio product. All other images under `docs/assets/` (pipeline showcase photos/GIFs of characters produced with this pipeline) remain bakboem / senk.dev All Rights Reserved — non-commercial demo.
+- `examples/sample-character/sample_ranger_motion.glb` (demo baked animation clips)
+- `docs/assets/*` (character showcase images, GIFs, and third-party brand logos)
 
 ## Permitted Use
-
 - Local pipeline evaluation, testing (`npm run demo`, `npm run ui`), and educational study of the 5-stage workflow.
 
 ## Prohibited Use (Without Prior Written Permission)
-
-- Commercial use of the sample ranger art/GLB/motion in games, applications, videos, merchandise, or client work.
+- Commercial use in games, applications, videos, merchandise, or client work.
 - Redistribution, resale, sublicensing, or inclusion in standalone asset packs.
-- Training or fine-tuning AI/ML models on these character images, 3D assets, or Mixamo-derived clips.
+- Training or fine-tuning AI/ML models on these character images or 3D assets.
 
 ---
 
@@ -32,12 +23,17 @@ While the **source code, scripts, CLI tools, Web Studio UI, and documentation te
 
 Copyright (c) 2026 bakboem / senk.dev. 保留所有权利。
 
-本仓库中的**源代码、自动化脚本、CLI 工具、Web Studio 界面与文档正文**采用 [MIT 协议](../../LICENSE) 开源；但以下随仓库附带的**示例角色原画、3D 模型与演示动作**均**不适用 MIT 协议**：
+本仓库中的**源代码、自动化脚本、CLI 工具、Web Studio 界面与文档**采用 [MIT 协议](../../LICENSE) 开源；但以下随仓库附带的**示例角色原画、3D 模型、演示动作与展示图**均**不适用 MIT 协议**：
 
 - `examples/sample-character/*.png`（示例角色正交四视图）
 - `examples/sample-character/sample_ranger.glb`（示例 3D 角色网格、骨骼与贴图）
-- `examples/sample-character/sample_ranger_motion.glb`（由 Mixamo 动作包经 `clips.map` 烘焙的演示动作库）
+- `examples/sample-character/sample_ranger_motion.glb`（示例烘焙动作库）
+- `docs/assets/*`（角色成品展示图、实机动图及第三方品牌标识）
 
-`clips.map` 只是烘焙配方（片段名映射）。`sample_ranger_motion.glb` **来源于 Mixamo**，随仓库提供是为了本地跑通 Studio / `npm run demo`，不是可二次分发的 Mixamo 素材包，也不可用于训练机器学习模型。
+## 允许范围
+- 仅限本地跑通本管线（`npm run demo`、`npm run ui`）、学习参考与技术验证使用。
 
-`docs/assets/` 中的 Tripo logo 为第三方商标，不属于本保留所有权利声明的客体；其余角色展示图/GIF 仍仅限非商业演示。
+## 禁止范围（未经作者书面授权）
+- 禁止用于任何商业游戏发布、商业应用、外包交付、衍生商品或商业宣传；
+- 禁止以任何形式单独二次分发、转售、再授权或打包进第三方素材库；
+- 禁止将这些示例角色原画或 3D 资产用于 AI / 机器学习模型训练或微调。

@@ -22,19 +22,6 @@ MAIN_BONES = ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"]
 for _side in ("Left", "Right"):
     MAIN_BONES += [_side + b for b in ("Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "ToeBase")]
 
-# Stage 3 injects weapon sockets / Root / Armature into the skin joint list.
-# Those extras must not fail the mixamorig: prefix check (official sample_ranger.glb).
-_EXTRA_JOINT_NAMES = {"Root", "Armature"}
-
-
-def is_allowed_extra_joint(name: str) -> bool:
-    n = name or ""
-    return n in _EXTRA_JOINT_NAMES or n.startswith("socket_") or n.startswith("tripo_node")
-
-
-def is_mixamo_joint(name: str) -> bool:
-    return (name or "").startswith("mixamorig")
-
 
 def load_glb(path: str) -> tuple[dict, str]:
     with open(path, "rb") as f:
@@ -56,9 +43,7 @@ def check_glb(path: str, max_tris: int = 22000, allow_unrigged: bool = False) ->
             bones.add(names[j])
     short = {b.split(":")[-1] for b in bones}
     missing = [b for b in MAIN_BONES if b not in short]
-    mixamo_joints = [b for b in bones if not is_allowed_extra_joint(b)]
-    extra_joints = sorted(b for b in bones if is_allowed_extra_joint(b))
-    prefixed = all(is_mixamo_joint(b) for b in mixamo_joints) if mixamo_joints else False
+    prefixed = all(b.startswith("mixamorig") for b in bones) if bones else False
     tris = 0
     for m in g.get("meshes", []):
         for p in m["primitives"]:
@@ -77,8 +62,6 @@ def check_glb(path: str, max_tris: int = 22000, allow_unrigged: bool = False) ->
         "sha256": sha,
         "meshes": len(g.get("meshes", [])),
         "bones": len(bones),
-        "mixamo_joints": len(mixamo_joints),
-        "extra_joints": extra_joints,
         "mixamorig_prefix": prefixed,
         "main_bones_missing": missing,
         "triangles": tris,

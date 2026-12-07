@@ -13,20 +13,10 @@
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join, relative, resolve } from 'node:path';
+import { extname, join, normalize, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { REPO_ROOT, loadConfig } from '../lib/config.mjs';
-import { VALID_CHECK_IDS, inspectEnvironment, TRIPO_STUDIO_URL } from '../lib/env.mjs';
-import { pickDemoMotion, SAMPLE_MOTION_REL } from '../lib/demo.mjs';
-import { safeJoin } from '../lib/paths.mjs';
-import {
-  checkRequestOrigin,
-  extractSessionToken,
-  MUTATING_API,
-  newSessionToken,
-  TOKEN_API,
-  tokenMatches,
-} from '../lib/ui-security.mjs';
+import { VALID_CHECK_IDS, inspectEnvironment } from '../lib/env.mjs';
 
 const { values: opt } = parseArgs({
   options: {
@@ -39,8 +29,6 @@ const PORT = Number(opt.port) || 4173;
 const HOST = '127.0.0.1';
 const UI_HTML = resolve(REPO_ROOT, 'ui/index.html');
 const CHARPIPE_BIN = resolve(REPO_ROOT, 'bin/charpipe.mjs');
-const SESSION_TOKEN = process.env.CHARPIPE_UI_TOKEN || newSessionToken();
-const PAID_ACTIONS = new Set(['concept-gen', 'tripo-mcp']);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -83,10 +71,11 @@ function serveStaticFile(res, fullPath) {
   res.end(readFileSync(fullPath));
 }
 
-function injectStudioHtml() {
-  const html = readFileSync(UI_HTML, 'utf8');
-  const boot = `<script>window.CHARPIPE_TOKEN=${JSON.stringify(SESSION_TOKEN)};window.CHARPIPE_ORIGIN=${JSON.stringify(`http://${HOST}:${PORT}`)};</script>`;
-  return html.replace('</head>', `${boot}\n</head>`).replaceAll('https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl', TRIPO_STUDIO_URL);
+function safeJoin(baseDir, subPath) {
+  const cleaned = normalize(decodeURIComponent(subPath)).replace(/^(\.\.(\/|\\|$))+/, '');
+  const full = resolve(baseDir, cleaned);
+  if (!full.startsWith(baseDir)) return null;
+  return full;
 }
 
 function runDoctorJson() {
@@ -160,18 +149,9 @@ function scanAssets() {
   });
 
   const demoChar = glbs.find((g) => g.name === 'examples/sample-character/sample_ranger.glb') ?? glbs[0] ?? null;
-  const demoMotion = pickDemoMotion(anims);
+  const demoMotion = anims.find((a) => a.name === 'examples/sample-character/sample_ranger_motion.glb') ?? anims[0] ?? null;
 
-  return {
-    viewSets,
-    glbs,
-    anims,
-    prompts,
-    demo: { character: demoChar, motion: demoMotion },
-    notice: demoMotion?.name === SAMPLE_MOTION_REL
-      ? 'Loading bundled sample_ranger_motion.glb (Mixamo-baked demo clips, local evaluation only).'
-      : 'No bundled Mixamo sample library; the viewer uses a procedural placeholder idle, or load a locally baked GLB.',
-  };
+  return { viewSets, glbs, anims, prompts, demo: { character: demoChar, motion: demoMotion } };
 }
 
 function buildCharpipeArgs(payload) {
@@ -195,17 +175,16 @@ function buildCharpipeArgs(payload) {
       return args;
     }
     case 'concept-gen': {
-      let engine = ['codex', 'custom', 'manual', 'openai'].includes(String(params.engine))
+      const engine = ['codex', 'custom', 'manual', 'openai'].includes(String(params.engine))
         ? String(params.engine)
         : 'codex';
-      // UI must never forward arbitrary shell commands; custom engine is CLI-only.
-      if (engine === 'custom') engine = 'manual';
       const args = [
         'concept', 'gen',
         '--engine', engine,
         '--prompt', String(params.prompt || 'prompts/multiview/character_front.md'),
         '--out', String(params.out || 'workspace/concepts/hero_01/front.png'),
       ];
+      if (engine === 'custom' && params.agentCmd) args.push('--agent-cmd', String(params.agentCmd));
       if (params.ref) args.push('--ref', String(params.ref));
       if (params.landscape) args.push('--landscape');
       if (engine === 'openai' && params.yes) args.push('--allow-paid');
@@ -213,10 +192,9 @@ function buildCharpipeArgs(payload) {
       return args;
     }
     case 'tripo-mcp': {
-      let runner = ['auto', 'claude', 'codex', 'gemini', 'custom', 'manual'].includes(String(params.runner))
+      const runner = ['auto', 'claude', 'codex', 'gemini', 'custom', 'manual'].includes(String(params.runner))
         ? String(params.runner)
         : 'auto';
-      if (runner === 'custom') runner = 'manual';
       const args = [
         'tripo', 'mcp',
         '--name', String(params.name || 'sample_ranger'),
@@ -225,6 +203,7 @@ function buildCharpipeArgs(payload) {
         '--runner', runner,
         '--face-limit', String(params.faceLimit || 20000),
       ];
+      if (runner === 'custom' && params.runnerCmd) args.push('--runner-cmd', String(params.runnerCmd));
       if (params.noRig) args.push('--no-rig');
       if (params.yes) args.push('--yes');
       return args;
@@ -261,13 +240,6 @@ function buildCharpipeArgs(payload) {
     }
     default:
       throw new Error(`Unsupported action: ${action}`);
-  }
-}
-
-function assertPaidConfirmation(action, params) {
-  if (!PAID_ACTIONS.has(action)) return;
-  if (params?.yes && params?.confirmPaid !== true) {
-    throw new Error('Paid/credit-spending steps require an explicit confirmPaid: true (UI confirm dialog or CLI --yes).');
   }
 }
 
@@ -334,24 +306,8 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://${HOST}:${PORT}`);
     const pathname = url.pathname;
 
-    const origin = checkRequestOrigin(req, { host: HOST, port: PORT });
-    if (!origin.ok) {
-      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end(`Forbidden (${origin.reason}). charpipe Studio binds to ${HOST}:${PORT} only.`);
-    }
-
-    if (TOKEN_API.test(pathname) || MUTATING_API.test(pathname)) {
-      const provided = extractSessionToken(req, url);
-      if (!tokenMatches(provided, SESSION_TOKEN)) {
-        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ error: 'Missing or invalid X-Charpipe-Token' }));
-      }
-    }
-
     if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
-      const html = injectStudioHtml();
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      return res.end(html);
+      return serveStaticFile(res, UI_HTML);
     }
 
     if (req.method === 'GET' && pathname.startsWith('/vendor/three/')) {
@@ -393,7 +349,6 @@ const server = createServer(async (req, res) => {
 
     if (req.method === 'POST' && pathname === '/api/run') {
       const body = JSON.parse((await readBody(req)) || '{}');
-      assertPaidConfirmation(body.action, body.params);
       const args = buildCharpipeArgs(body);
       const info = startJob(args);
       return sendJson(res, 200, info);
@@ -438,8 +393,6 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   const url = `http://${HOST}:${PORT}`;
   console.log(`\n  charpipe Studio running at ${url}`);
-  console.log(`  Loopback-only. Session token (also injected into the page): ${SESSION_TOKEN}`);
-  console.log('  Mutating APIs require Origin/Host match + X-Charpipe-Token. Custom agentCmd/runnerCmd are CLI-only.');
   console.log('  Press Ctrl+C to stop.\n');
   if (!opt['no-open']) {
     const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';

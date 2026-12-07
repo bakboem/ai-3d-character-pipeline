@@ -21,8 +21,6 @@
     "doctor": "node bin/charpipe.mjs doctor",
     "setup": "node bin/charpipe.mjs setup",
     "demo": "node bin/charpipe.mjs demo",
-    "test": "node --test test/*.test.mjs",
-    "qa": "node bin/charpipe.mjs qa",
     "typecheck": "tsc --noEmit",
     "concept": "node stage1-concept/concept.ts",
     "process": "node stage3-refine/glb/process.ts"
