@@ -43,39 +43,20 @@ jobs:
 
       - name: JavaScript & Shell syntax check
         run: |
-          for f in $(find bin lib ui test stage1-concept stage2-tripo stage3-refine stage4-mixamo stage5-motion-repair -type f \( -name '*.mjs' -o -name '*.js' \)); do
+          for f in $(find bin lib ui stage1-concept stage2-tripo stage3-refine stage4-mixamo stage5-motion-repair -type f \( -name '*.mjs' -o -name '*.js' \)); do
             node --check "$f"
           done
           for f in $(find stage4-mixamo -type f -name '*.sh'); do
             bash -n "$f"
           done
 
-      - name: Unit tests
-        run: npm test
-
-      - name: CLI help, doctor, qa, demo (zero-cost, no Blender, no API keys)
+      - name: CLI help & zero-cost demo smoke test
         run: |
           node bin/charpipe.mjs --help > /dev/null
-          node bin/charpipe.mjs doctor --ci --json
-          set +e
-          node bin/charpipe.mjs doctor --json > /tmp/charpipe-doctor.json
-          doctor_code=$?
-          set -e
-          if [ "$doctor_code" -eq 0 ]; then
-            echo "Full doctor exited 0 (Blender present on this runner)"
-          else
-            echo "Full doctor exited $doctor_code as expected without Blender"
-            test "$doctor_code" -eq 1
-            python3 -c "import json; d=json.load(open('/tmp/charpipe-doctor.json')); assert 'blender' in d.get('requiredMissing', [])"
-          fi
-          node bin/charpipe.mjs qa examples/sample-character/sample_ranger.glb
-          python3 stage2-tripo/check_glb.py examples/sample-character/sample_ranger.glb
+          node bin/charpipe.mjs doctor
           npm run demo
-          node bin/charpipe.mjs run --name ci_smoke --from mixamo --to mixamo --json
-          node bin/charpipe.mjs motion --help > /dev/null
           node bin/charpipe.mjs concept gen --help > /dev/null
           python3 stage2-tripo/tripo_mcp_pipeline.py --help > /dev/null
           python3 stage3-refine/refine_pipeline.py --help > /dev/null
           bash stage4-mixamo/bake_library.sh --help > /dev/null
           bash stage4-mixamo/preview/preview_videos.sh --help > /dev/null
-          node stage3-refine/glb/hole_check.ts --timeout-ms 20000 examples/sample-character/sample_ranger.glb

@@ -6,15 +6,9 @@ Mixamo exports animations relative to a **T-pose** rest skeleton, whereas Tripo-
 
 Stage 4 solves this cleanly:
 1. Upload each base character's FBX to Mixamo so Mixamo retargets proportions to that character.
-2. **HUMAN_GATE (default):** download MotionPacks or individual clips with the Mixamo website **Download** button into `workspace/mixamo/_inbox`.
+2. Download MotionPacks or individual clips with **rate-limit safety** (30s cooldown between exports).
 3. Bake each Mixamo FBX onto the character's own A-pose skeleton in Blender using **world-space `COPY_TRANSFORMS` constraints** (`mixamo_char_bake.py`).
 4. Merge the baked animations into a compact, skeleton-only, meshopt-compressed GLB library (`mixamo_char_merge.mjs`).
-
-> **Terms:** Mixamo animations may be used in shipped games and apps. Do not use Mixamo files to train ML models. This repository ships one local-demo Mixamo-baked library, `examples/sample-character/sample_ranger_motion.glb` (from `clips.map`), for Studio / `npm run demo`. Additional Mixamo packs should be baked locally into gitignored `workspace/`.
->
-> **HUMAN_GATE:** `charpipe mixamo gate --name <char>` prints a checklist and writes `workspace/<name>/status.json` (`stages.mixamo.state = "HUMAN_GATE"`) so agents can pause without guessing.
->
-> **Optional / ToS risk:** `stage4-mixamo/mixamo_page.js` calls unofficial Mixamo export APIs (`/api/v1/animations/export`). That is **not** the default path and may violate Adobe Mixamo terms. Prefer the website Download button.
 
 ---
 
@@ -33,11 +27,9 @@ Upload `hero_01.fbx` in your browser at `https://www.mixamo.com`, run Auto-Rigge
 
 Set your browser's download folder to a dedicated empty folder (e.g., `workspace/mixamo/_inbox`). `collect_downloads.py` deliberately refuses to scan `~/Downloads` by default so personal files are never touched.
 
-### 3. Download clips (default = Mixamo website)
+### 3. Batch Download Safely in Mixamo Console
 
-In the Mixamo UI, select your uploaded character, pick a MotionPack or clip, click **Download** (FBX 2019 / 30 fps), and save into `workspace/mixamo/_inbox`. Then run the collector below.
-
-Optional advanced helper (unofficial APIs, ToS risk — skip unless you accept that): open DevTools Console on your logged-in Mixamo tab and paste `stage4-mixamo/mixamo_page.js`:
+Open DevTools Console on your logged-in Mixamo tab and paste `stage4-mixamo/mixamo_page.js`:
 
 ```js
 // 1. Verify active primary character
