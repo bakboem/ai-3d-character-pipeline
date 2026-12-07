@@ -1,21 +1,19 @@
 /**
- * Stage 1 — Codex CLI Concept Image Generator (with ChatGPT subscription quota guard).
+ * Stage 1 — Universal Concept Image Generator (Multi-Agent · Codex CLI Recommended).
  *
- * Supports two engines:
- *   - codex (default): Calls local `codex exec` using ChatGPT subscription quota only.
- *     Verifies ChatGPT login, strips all paid API keys from the child environment, runs in an
- *     isolated temp workspace, and inspects the Codex rollout JSONL to verify zero paid credit usage.
- *   - openai (optional): Calls OpenAI Images API (pay-per-use). Requires explicit `--allow-paid`
- *     and OPENAI_IMAGE_GENERATOR_KEY (or .env.local).
+ * Supports four engines so ANY AI Agent or workflow can drive Stage 1:
+ *   - codex (recommended default): Local `codex exec` using ChatGPT subscription quota ($0 API).
+ *     Verifies ChatGPT login, strips paid API keys, and audits Codex rollout JSONL.
+ *   - custom: Runs any user-supplied Agent CLI / script via `--agent-cmd` (or CHARPIPE_CONCEPT_CMD).
+ *     Receives prompt via stdin + CHARPIPE_PROMPT_FILE / CHARPIPE_OUT / CHARPIPE_REFS env vars.
+ *   - manual: Prints a copy-paste-ready Universal Agent Handoff Prompt for GUI/IDE agents
+ *     (Antigravity, Cursor, Windsurf, ChatGPT Web, Midjourney, ComfyUI) with zero CLI dependency.
+ *   - openai (optional): Calls any OpenAI-compatible Images API (`--allow-paid`).
  *
  * Usage:
  *   node stage1-concept/concept.ts --prompt <prompt.md[#anchor]> --out <output.png|dir> \
- *     [--ref <ref.png>]... [--engine codex|openai] [--landscape] [--yes] [--allow-paid]
- *
- * Notes:
- *   - Without `--yes`, prints the execution plan (dry-run) without generating an image.
- *   - Prompt files may be plain text or Markdown with fenced ```text ... ``` blocks.
- *     Use `file.md#anchor` to pick the first fenced block under a heading containing `` `anchor` ``.
+ *     [--ref <ref.png>]... [--engine codex|custom|manual|openai] [--agent-cmd "<cmd>"] \
+ *     [--landscape] [--yes] [--allow-paid]
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
@@ -43,7 +41,7 @@ const PAID_ENV = [
   'OPENAI_API_BASE',
 ];
 
-type Engine = 'codex' | 'openai';
+type Engine = 'codex' | 'custom' | 'manual' | 'openai';
 
 interface CodexUsage {
   used_percent: number | null;
@@ -78,7 +76,9 @@ export function loadPrompt(ref: string): string {
     content = section;
   }
 
-  const fenced = /```(?:text|prompt)?\n([\s\S]*?)\n```/.exec(content);
+  const explicit = /```(?:text|prompt)\n([\s\S]*?)\n```/.exec(content);
+  if (explicit?.[1]?.trim()) return explicit[1].trim();
+  const fenced = /```\n([\s\S]*?)\n```/.exec(content);
   if (fenced?.[1]?.trim()) return fenced[1].trim();
   const trimmed = content.trim();
   if (!trimmed) throw new Error(`Prompt is empty: ${ref}`);
@@ -180,6 +180,29 @@ function assertNoPaidCharge(usage: CodexUsage): void {
   }
 }
 
+function extractCodexMessage(events: string): string {
+  const messages: string[] = [];
+  for (const line of events.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('{')) continue;
+    try {
+      const ev = JSON.parse(trimmed) as {
+        type?: string;
+        message?: string;
+        error?: { message?: string };
+        item?: { type?: string; text?: string };
+      };
+      if (ev.item?.type === 'agent_message' && ev.item.text) messages.push(ev.item.text.trim());
+      else if (ev.type === 'error' && ev.message) messages.push(ev.message.trim());
+      else if (ev.error?.message) messages.push(ev.error.message.trim());
+    } catch {
+      // ignore non-JSON lines
+    }
+  }
+  const last = messages[messages.length - 1] ?? '';
+  return last.length > 360 ? `${last.slice(0, 360)}...` : last;
+}
+
 function requestImageCodex(
   prompt: string,
   references: string[],
@@ -210,10 +233,15 @@ function requestImageCodex(
       maxBuffer: 64 * 1024 * 1024,
     });
     const outFile = join(work, 'out.png');
-    if (!existsSync(outFile)) {
-      throw new Error('Codex did not produce out.png. Verify ChatGPT login via `codex login status`.');
-    }
     const original = /(\/[^\s'"]*\.codex\/generated_images\/[^\s'"]+\.png)/.exec(events)?.[1] ?? null;
+    const imagePath = existsSync(outFile) ? outFile : original && existsSync(original) ? original : null;
+    if (!imagePath) {
+      const reply = extractCodexMessage(events);
+      const hint = reply
+        ? `Codex reply: ${reply}`
+        : 'Verify ChatGPT login via `codex login status` or check whether the prompt requires a --ref image.';
+      throw new Error(`Codex did not produce out.png. ${hint}`);
+    }
     const usage = readCodexUsage(events);
     if (!skipQuotaCheck) {
       if (!usage) {
@@ -227,7 +255,7 @@ function requestImageCodex(
       );
     }
     return {
-      bytes: new Uint8Array(readFileSync(outFile)),
+      bytes: new Uint8Array(readFileSync(imagePath)),
       tool: 'codex-cli',
       model: version,
       original,
@@ -236,6 +264,85 @@ function requestImageCodex(
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+function requestImageCustomAgent(
+  agentCmd: string,
+  prompt: string,
+  references: string[],
+  landscape: boolean,
+): GeneratedImage {
+  if (!agentCmd.trim()) {
+    throw new Error('Engine "custom" requires --agent-cmd "<command>" (or CHARPIPE_CONCEPT_CMD).');
+  }
+  const work = mkdtempSync(join(tmpdir(), 'charpipe-agent-'));
+  try {
+    const outFile = join(work, 'out.png');
+    const promptFile = join(work, 'prompt.txt');
+    const orientation = landscape ? 'landscape 1536x1024' : 'portrait 1024x1536';
+    const fullPrompt = `${codexInstruction(landscape)}\n\n${prompt}`;
+    writeFileSync(promptFile, fullPrompt, 'utf-8');
+
+    const refCopies = references.map((refPath, i) => {
+      const ext = extname(refPath) || '.png';
+      const copy = join(work, `ref${i + 1}${ext}`);
+      copyFileSync(resolve(refPath), copy);
+      return copy;
+    });
+
+    const resolvedCmd = agentCmd
+      .replace(/\{out\}/g, outFile)
+      .replace(/\{prompt_file\}/g, promptFile)
+      .replace(/\{refs\}/g, refCopies.join(' '));
+
+    const res = spawnSync(resolvedCmd, {
+      cwd: work,
+      shell: true,
+      encoding: 'utf-8',
+      input: fullPrompt,
+      env: {
+        ...process.env,
+        CHARPIPE_OUT: outFile,
+        CHARPIPE_PROMPT_FILE: promptFile,
+        CHARPIPE_REFS: refCopies.join(','),
+        CHARPIPE_ORIENTATION: orientation,
+      },
+      timeout: CODEX_TIMEOUT_MS,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+
+    if (res.stdout) process.stdout.write(res.stdout);
+    if (res.stderr) process.stderr.write(res.stderr);
+    if (res.error || res.status !== 0) {
+      throw new Error(`Custom agent command failed (exit ${res.status ?? 1}): ${res.error?.message ?? ''}`.trim());
+    }
+    if (!existsSync(outFile)) {
+      throw new Error(`Custom agent command finished but did not write ${outFile}`);
+    }
+    return {
+      bytes: new Uint8Array(readFileSync(outFile)),
+      tool: 'custom-agent',
+      model: agentCmd.trim().split(/\s+/)[0] || 'custom',
+      original: null,
+    };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function printManualAgentBrief(prompt: string, outPath: string, refs: string[], landscape: boolean): void {
+  const size = landscape ? '1536x1024 (landscape)' : '1024x1536 (portrait)';
+  console.log('\n=== Universal AI Agent Handoff (Stage 1 Concept) ===');
+  console.log('Paste the brief below into ANY AI Agent / IDE (Antigravity, Cursor, Windsurf, ChatGPT, Midjourney, ComfyUI):\n');
+  console.log(`Target Output Path: ${resolve(outPath)}`);
+  console.log(`Target Dimensions:  ${size}`);
+  if (refs.length > 0) {
+    console.log(`Reference Images:   ${refs.map((r) => resolve(r)).join(', ')}`);
+  }
+  console.log('\n--- PROMPT START ---');
+  console.log(prompt);
+  console.log('--- PROMPT END ---\n');
+  console.log(`Once generated, save the PNG to ${outPath} and proceed to Stage 2.\n`);
 }
 
 async function requestImageOpenAI(
@@ -299,7 +406,8 @@ async function main(): Promise<number> {
       prompt: { type: 'string' },
       out: { type: 'string' },
       ref: { type: 'string', multiple: true },
-      engine: { type: 'string', default: 'codex' },
+      engine: { type: 'string', default: process.env.CHARPIPE_CONCEPT_ENGINE || 'codex' },
+      'agent-cmd': { type: 'string', default: process.env.CHARPIPE_CONCEPT_CMD || '' },
       model: { type: 'string', default: 'gpt-image-1' },
       size: { type: 'string', default: '1024x1536' },
       quality: { type: 'string', default: 'high' },
@@ -317,8 +425,9 @@ async function main(): Promise<number> {
 
 Options:
   --ref <path>          Reference image (repeatable)
-  --engine codex|openai Generation engine (default: codex)
-  --landscape           Output 1536x1024 landscape instead of 1024x1536 portrait (codex)
+  --engine <mode>       codex (recommended) | custom | manual | openai
+  --agent-cmd "<cmd>"   Command for --engine custom (receives prompt on stdin; {out}, {prompt_file})
+  --landscape           Output 1536x1024 landscape instead of 1024x1536 portrait
   --yes                 Execute generation (omitting --yes runs dry-run plan only)
   --allow-paid          Required when --engine openai is selected
   --skip-quota-check    Skip Codex rollout JSONL quota verification
@@ -329,8 +438,8 @@ Options:
   }
 
   const engine = values.engine as Engine;
-  if (engine !== 'codex' && engine !== 'openai') {
-    throw new Error(`Invalid --engine: ${values.engine} (expected codex or openai)`);
+  if (!['codex', 'custom', 'manual', 'openai'].includes(engine)) {
+    throw new Error(`Invalid --engine: ${values.engine} (expected codex, custom, manual, or openai)`);
   }
   const refs = values.ref ?? [];
   for (const r of refs) {
@@ -341,10 +450,20 @@ Options:
   console.log(`  Prompt:     ${values.prompt} (${promptText.length} chars)`);
   console.log(`  Output:     ${values.out}`);
   console.log(`  References: ${refs.length ? refs.join(', ') : 'none'}`);
-  console.log(`  Engine:     ${engine}${values.landscape ? ' (landscape 1536x1024)' : ' (portrait 1024x1536)'}`);
+  console.log(
+    `  Engine:     ${engine}${engine === 'codex' ? ' (recommended)' : ''}${values.landscape ? ' (landscape 1536x1024)' : ' (portrait 1024x1536)'}`,
+  );
+  if (engine === 'custom' && values['agent-cmd']) {
+    console.log(`  Agent Cmd:  ${values['agent-cmd']}`);
+  }
+
+  if (engine === 'manual') {
+    printManualAgentBrief(promptText, values.out, refs, Boolean(values.landscape));
+    return 0;
+  }
 
   if (!values.yes) {
-    console.log('Dry run only (pass --yes to execute).');
+    console.log('Dry run only (pass --yes to execute, or use --engine manual for any GUI/IDE agent).');
     return 0;
   }
 
@@ -355,13 +474,15 @@ Options:
   const result =
     engine === 'codex'
       ? requestImageCodex(promptText, refs, Boolean(values.landscape), Boolean(values['skip-quota-check']))
-      : await requestImageOpenAI(
-          promptText,
-          refs,
-          values.model!,
-          values.landscape ? '1536x1024' : values.size!,
-          values.quality!,
-        );
+      : engine === 'custom'
+        ? requestImageCustomAgent(values['agent-cmd'] || '', promptText, refs, Boolean(values.landscape))
+        : await requestImageOpenAI(
+            promptText,
+            refs,
+            values.model!,
+            values.landscape ? '1536x1024' : values.size!,
+            values.quality!,
+          );
 
   const outFile = resolveOutputFile(values.out);
   writeFileSync(outFile, result.bytes);

@@ -1,32 +1,38 @@
 #!/usr/bin/env python3
 """Stage 2 — Tripo Studio Official MCP 3D Generation & Mixamo Auto-Rig Pipeline.
 
-Automates the proven 2-step Tripo Studio MCP workflow without fragile browser clicking:
-  1. Request 4 upload grants (`tripo_create_image_upload_grant`) and HTTP PUT front/left/back/right PNGs.
-  2. Call `tripo_multiview_to_model` with `family="smart_mesh"` (Nexus v2), `texture=true`,
-     `texture_quality="detailed"` (4K), `face_limit=20000`, `quad=false` — directly producing a
-     clean, textured, low-poly game-ready mesh in ~60-70s (no segmentation artifacts, no unbaked remesh).
-  3. Call `tripo_rig_model` with `topology="biped"`, `spec="mixamo"` (~15s).
-  4. Fetch `model_url` via `tripo_get_model_asset`, download the rigged GLB, validate with `check_glb.py`,
-     and save full provenance (task IDs, model IDs, idempotency keys, timings) to `record.json`.
+Agent-Agnostic MCP Runner:
+  Works with ANY MCP-capable AI Agent or IDE (Antigravity, Cursor, Windsurf, Claude Code,
+  Codex CLI, Gemini CLI, OpenCode, or custom CLI):
+    - auto (default): Auto-detects the first installed MCP CLI (`claude` [recommended] -> `codex` -> `gemini`)
+      or falls back cleanly to `manual` agent handoff mode.
+    - claude (recommended preset): Runs headless via `claude -p --allowedTools mcp__tripo__*`.
+    - codex: Runs headless via `codex exec --skip-git-repo-check`.
+    - gemini: Runs headless via `gemini -p`.
+    - custom: Runs any user-supplied MCP CLI command (`--runner-cmd` or `CHARPIPE_MCP_CMD`).
+    - manual: Prints a complete, copy-paste-ready Universal Tripo MCP Agent Handoff Brief for
+      Antigravity, Cursor, Windsurf, Cline, Claude Desktop, or any MCP host.
 
-Prerequisites (one-time OAuth setup via Claude Code CLI):
-    claude mcp add --transport http --scope user --client-id studio-claude-code --callback-port 3000 tripo https://msapi.tripo3d.ai/mcp
-    claude mcp login tripo
+Universal Tripo Studio MCP Endpoint:
+    https://msapi.tripo3d.ai/mcp
 
 Usage:
     python3 stage2-tripo/tripo_mcp_pipeline.py \
       --name hero_01 \
       --input-dir workspace/concepts/hero_01 \
       --out-dir workspace/tripo/hero_01 \
-      [--face-limit 20000] [--no-rig] [--yes]
+      [--runner auto|claude|codex|gemini|custom|manual] \
+      [--runner-cmd "<cmd>"] [--face-limit 20000] [--no-rig] [--yes]
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -37,6 +43,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CHECK_GLB = HERE / "check_glb.py"
 VIEWS = ("front", "left", "back", "right")
+TRIPO_MCP_URL = "https://msapi.tripo3d.ai/mcp"
 
 
 def utc_now() -> str:
@@ -48,22 +55,87 @@ def save_record(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def call_mcp(claude_bin: str, prompt: str, allowed_tools: str = "mcp__tripo__*") -> dict:
-    """Invoke Tripo Studio MCP tools via `claude -p` and parse the JSON response block."""
+def resolve_runner(requested: str, runner_cmd: str, claude_bin: str) -> tuple[str, str]:
+    """Resolve effective MCP runner (`claude`, `codex`, `gemini`, `custom`, or `manual`)."""
+    if requested != "auto":
+        return requested, runner_cmd
+    if runner_cmd.strip():
+        return "custom", runner_cmd.strip()
+    if shutil.which(claude_bin):
+        return "claude", claude_bin
+    if shutil.which("codex"):
+        return "codex", "codex"
+    if shutil.which("gemini"):
+        return "gemini", "gemini"
+    return "manual", ""
+
+
+def call_mcp(runner: str, runner_cmd: str, claude_bin: str, prompt: str, allowed_tools: str = "mcp__tripo__*") -> dict:
+    """Invoke Tripo Studio MCP tools via the selected Agent CLI and parse the JSON response block."""
     full_prompt = (
         f"{prompt}\n\n"
         "Respond with ONLY a valid JSON object (no markdown fences, no commentary) containing the requested fields."
     )
-    cmd = [claude_bin, "-p", "--allowedTools", allowed_tools, full_prompt]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+
+    if runner == "claude":
+        cmd = [claude_bin, "-p", "--allowedTools", allowed_tools, full_prompt]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+    elif runner == "codex":
+        cmd = ["codex", "exec", "--skip-git-repo-check", full_prompt]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+    elif runner == "gemini":
+        cmd = ["gemini", "-p", full_prompt]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+    elif runner == "custom":
+        if not runner_cmd.strip():
+            raise RuntimeError('Runner "custom" requires --runner-cmd "<command>" (or CHARPIPE_MCP_CMD).')
+        if "{prompt}" in runner_cmd:
+            shell_cmd = runner_cmd.replace("{prompt}", shlex.quote(full_prompt))
+            res = subprocess.run(shell_cmd, shell=True, capture_output=True, text=True)
+        else:
+            res = subprocess.run(runner_cmd, shell=True, input=full_prompt, capture_output=True, text=True)
+    else:
+        raise RuntimeError(f"Unsupported headless MCP runner: {runner}")
+
     if res.returncode != 0:
-        raise RuntimeError(f"claude -p failed ({res.returncode}):\n{res.stderr or res.stdout}")
-    text = res.stdout.strip()
-    # Extract outermost JSON object in case CLI emits surrounding text
+        raise RuntimeError(f"{runner} MCP runner failed ({res.returncode}):\n{res.stderr or res.stdout}")
+    text = (res.stdout or "").strip()
     m = re.search(r"\{[\s\S]*\}", text)
     if not m:
-        raise RuntimeError(f"Could not parse JSON from MCP response:\n{text[:1000]}")
+        raise RuntimeError(f"Could not parse JSON from {runner} MCP response:\n{text[:1000]}")
     return json.loads(m.group(0))
+
+
+def print_manual_mcp_brief(args: argparse.Namespace, files: dict[str, Path], out_dir: Path) -> None:
+    suffix = "_rig.glb" if not args.no_rig else ".glb"
+    target_glb = out_dir / "output" / f"{args.name}{suffix}"
+    gen_idem = f"{args.idempotency_prefix}-{args.name}-gen-v1"
+    rig_idem = f"{args.idempotency_prefix}-{args.name}-rig-v1"
+
+    print("\n=== Universal AI Agent Handoff (Stage 2 Tripo Studio MCP) ===")
+    print("Works with ANY MCP-enabled agent (Antigravity, Cursor, Windsurf, Cline, Claude Desktop, Codex, Gemini).")
+    print(f"MCP Endpoint: {TRIPO_MCP_URL}\n")
+    print("--- AGENT INSTRUCTIONS START ---")
+    print(f"Run the Tripo Studio MCP 4-view 3D pipeline for character `{args.name}`:")
+    print("1. Call `tripo_create_image_upload_grant` 4 times (`content_type='image/png'`) and HTTP PUT these local files:")
+    for v in VIEWS:
+        print(f"   - {v}: {files[v]} ({files[v].stat().st_size} bytes)")
+    print(
+        f"2. Call `tripo_multiview_to_model` with `family='{args.family}'`, `model_version='{args.model_version}'`, "
+        f"`texture=true`, `texture_quality='{args.texture_quality}'`, `face_limit={args.face_limit}`, `quad=false`, "
+        f"`idempotency_key='{gen_idem}'`, and the 4 uploaded `object_keys`."
+    )
+    print("   Poll `tripo_get_model_task` until `status` is `succeeded` and capture `model_id`.")
+    if not args.no_rig:
+        print(
+            f"3. Call `tripo_rig_model` with that `model_id`, `topology='biped'`, `spec='mixamo'`, "
+            f"`idempotency_key='{rig_idem}'`, and poll `tripo_get_model_task` until `succeeded`."
+        )
+    else:
+        print("3. Auto-rigging skipped (--no-rig).")
+    print(f"4. Call `tripo_get_model_asset` for the final `model_id` and download `model_url` to:\n   {target_glb}")
+    print(f"5. Validate delivery:\n   python3 {CHECK_GLB} --max-tris {args.face_limit + 2000} {target_glb}")
+    print("--- AGENT INSTRUCTIONS END ---\n")
 
 
 def put_file(url: str, headers: dict[str, str], file_path: Path) -> int:
@@ -86,10 +158,12 @@ def download_file(url: str, dst: Path) -> int:
     return len(data)
 
 
-def poll_task(claude_bin: str, task_id: str, interval: int, max_wait: int) -> dict:
+def poll_task(runner: str, runner_cmd: str, claude_bin: str, task_id: str, interval: int, max_wait: int) -> dict:
     start = time.time()
     while True:
         info = call_mcp(
+            runner,
+            runner_cmd,
             claude_bin,
             f"Call tripo_get_model_task for task_id='{task_id}'. "
             "Return JSON with keys: status, progress, model_id, model_version, error.",
@@ -107,7 +181,7 @@ def poll_task(claude_bin: str, task_id: str, interval: int, max_wait: int) -> di
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Run Tripo Studio MCP 4-view smart_mesh + Mixamo rig pipeline")
+    ap = argparse.ArgumentParser(description="Run Tripo Studio MCP 4-view smart_mesh + Mixamo rig pipeline (any MCP agent)")
     ap.add_argument("--name", required=True, help="Asset/character identifier (alphanumeric, _, -)")
     ap.add_argument("--input-dir", required=True, help="Directory containing front.png, left.png, back.png, right.png")
     ap.add_argument("--out-dir", required=True, help="Output directory for GLB and record.json")
@@ -116,7 +190,18 @@ def main() -> None:
     ap.add_argument("--texture-quality", default="detailed", choices=["standard", "detailed"], help="Texture quality (default: detailed = 4K)")
     ap.add_argument("--face-limit", type=int, default=20000, help="Target triangle limit (default: 20000)")
     ap.add_argument("--no-rig", action="store_true", help="Skip Mixamo biped auto-rigging (e.g. for props)")
-    ap.add_argument("--claude-bin", default="claude", help="Claude CLI binary with Tripo MCP configured")
+    ap.add_argument(
+        "--runner",
+        default=os.environ.get("CHARPIPE_MCP_RUNNER", "auto"),
+        choices=["auto", "claude", "codex", "gemini", "custom", "manual"],
+        help="MCP runner backend: auto (default) | claude (recommended) | codex | gemini | custom | manual",
+    )
+    ap.add_argument(
+        "--runner-cmd",
+        default=os.environ.get("CHARPIPE_MCP_CMD", ""),
+        help="Custom MCP CLI command when --runner custom (reads prompt on stdin or replaces {prompt})",
+    )
+    ap.add_argument("--claude-bin", default="claude", help="Claude CLI binary when --runner claude (default: claude)")
     ap.add_argument("--poll-interval", type=int, default=25, help="Seconds between status polls (default: 25)")
     ap.add_argument("--max-wait", type=int, default=900, help="Max wait seconds per task (default: 900)")
     ap.add_argument("--idempotency-prefix", default="charpipe", help="Prefix for deterministic idempotency keys")
@@ -132,21 +217,34 @@ def main() -> None:
             raise SystemExit(f"Missing required view image: {p}")
         files[v] = p
 
+    effective_runner, effective_cmd = resolve_runner(args.runner, args.runner_cmd, args.claude_bin)
+    runner_desc = (
+        f"{effective_runner} (auto-detected{' · recommended' if effective_runner == 'claude' else ''})"
+        if args.runner == "auto"
+        else f"{effective_runner}{' (recommended)' if effective_runner == 'claude' else ''}"
+    )
+
     print(f"Tripo Studio MCP Pipeline Plan ({args.name})")
     print(f"  Inputs:        {in_dir} (front/left/back/right.png)")
     print(f"  Output dir:    {out_dir}")
+    print(f"  MCP Runner:    {runner_desc}{f' [{effective_cmd}]' if effective_runner == 'custom' else ''}")
     print(f"  Generation:    family={args.family}, version={args.model_version}, texture={args.texture_quality}, face_limit={args.face_limit}, quad=false")
     print(f"  Auto-rig:      {'disabled (--no-rig)' if args.no_rig else 'biped / mixamo'}")
     print(f"  Estimated fee: ~130 Tripo credits (110 generation + 20 rig)" if not args.no_rig else "  Estimated fee: ~110 Tripo credits")
 
+    if effective_runner == "manual":
+        print_manual_mcp_brief(args, files, out_dir)
+        return
+
     if not args.yes:
-        print("Dry run only (pass --yes to execute).")
+        print("Dry run only (pass --yes to execute, or use --runner manual for any IDE/MCP agent).")
         return
 
     record_path = out_dir / "record.json"
     record = json.loads(record_path.read_text(encoding="utf-8")) if record_path.exists() else {
         "name": args.name,
         "route": "tripo_studio_mcp",
+        "runner": effective_runner,
         "started_at": utc_now(),
         "inputs": {
             v: {"path": str(files[v]), "bytes": files[v].stat().st_size, "sha256": hashlib.sha256(files[v].read_bytes()).hexdigest()}
@@ -164,9 +262,11 @@ def main() -> None:
 
     # Step 1: Upload grants + HTTP PUT
     if "object_keys" not in record:
-        print("\n[1/4] Requesting 4 image upload grants via Tripo MCP...", flush=True)
+        print(f"\n[1/4] Requesting 4 image upload grants via Tripo MCP ({effective_runner})...", flush=True)
         sizes_desc = ", ".join(f"{v}: {files[v].stat().st_size} bytes (image/png)" for v in VIEWS)
         grants = call_mcp(
+            effective_runner,
+            effective_cmd,
             args.claude_bin,
             f"Call tripo_create_image_upload_grant four times for content_type='image/png' with byte lengths: {sizes_desc}. "
             "Return JSON mapping each view name ('front','left','back','right') to "
@@ -191,6 +291,8 @@ def main() -> None:
         print(f"\n[2/4] Submitting tripo_multiview_to_model (idempotency_key={idem})...", flush=True)
         t0 = time.time()
         gen = call_mcp(
+            effective_runner,
+            effective_cmd,
             args.claude_bin,
             f"Call tripo_multiview_to_model with family='{args.family}', model_version='{args.model_version}', "
             f"texture=true, texture_quality='{args.texture_quality}', face_limit={args.face_limit}, quad=false, "
@@ -199,7 +301,7 @@ def main() -> None:
         )
         record["gen_task_id"] = gen["task_id"]
         save_record(record_path, record)
-        done = poll_task(args.claude_bin, gen["task_id"], args.poll_interval, args.max_wait)
+        done = poll_task(effective_runner, effective_cmd, args.claude_bin, gen["task_id"], args.poll_interval, args.max_wait)
         record["gen_model_id"] = done["model_id"]
         record["gen_seconds"] = round(time.time() - t0, 1)
         save_record(record_path, record)
@@ -215,13 +317,15 @@ def main() -> None:
             print(f"\n[3/4] Submitting tripo_rig_model (biped/mixamo, idempotency_key={idem})...", flush=True)
             t0 = time.time()
             rig = call_mcp(
+                effective_runner,
+                effective_cmd,
                 args.claude_bin,
                 f"Call tripo_rig_model with model_id='{final_model_id}', topology='biped', spec='mixamo', "
                 f"idempotency_key='{idem}'. Return JSON with keys: task_id.",
             )
             record["rig_task_id"] = rig["task_id"]
             save_record(record_path, record)
-            done = poll_task(args.claude_bin, rig["task_id"], max(10, args.poll_interval // 2), args.max_wait)
+            done = poll_task(effective_runner, effective_cmd, args.claude_bin, rig["task_id"], max(10, args.poll_interval // 2), args.max_wait)
             record["rig_model_id"] = done["model_id"]
             record["rig_seconds"] = round(time.time() - t0, 1)
             save_record(record_path, record)
@@ -234,6 +338,8 @@ def main() -> None:
     # Step 4: Download GLB + delivery check
     print(f"\n[4/4] Fetching download URL for model_id={final_model_id}...", flush=True)
     asset = call_mcp(
+        effective_runner,
+        effective_cmd,
         args.claude_bin,
         f"Call tripo_get_model_asset for model_id='{final_model_id}'. Return JSON with keys: model_url.",
     )

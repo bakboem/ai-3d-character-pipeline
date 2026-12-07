@@ -2,7 +2,9 @@
 
 # AI 3D 角色与动作全流程生产管线 (`charpipe`)
 
-**Codex CLI 正交四视图出图 → Tripo Studio MCP（Nexus v2）建构 → Blender 精修与 Meshopt GLB 压制 → Mixamo 限流下载与 T→A 烘焙 → 19 个动作修复工具**
+**兼容任意 AI Agent 的四视图出图 → Tripo Studio MCP（Nexus v2）建构 → Blender 精修与 Meshopt GLB 压制 → Mixamo 限流下载与 T→A 烘焙 → 19 个动作修复工具**
+
+<sub>全面兼容 <b>Antigravity / Cursor / Windsurf / Claude Code / Codex CLI / Gemini CLI / OpenCode</b> 及任意自定义 MCP/CLI Agent（内置 <b>Codex CLI</b> 与 <b>Claude Code</b> 作为推荐预设 · 附通用 <a href="./AGENTS.md">AGENTS.md</a>）</sub>
 
 [![CI](https://github.com/bakboem/ai-3d-character-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/bakboem/ai-3d-character-pipeline/actions/workflows/ci.yml)
 [![在线 3D 实机演示 — senk.dev](https://img.shields.io/badge/Live%203D%20Demo-senk.dev-238636.svg)](https://senk.dev)
@@ -66,27 +68,38 @@ npm install
 # 1. 一键检测 Node、Python、Blender、Codex CLI、Claude Tripo MCP 与 basisu 状态
 npm run doctor
 
+# （如存在缺失依赖）查看本机安装命令或一键自动补齐（自动适配 macOS brew / Windows winget / npm / MCP）
+npm run setup
+npm run setup -- --yes
+
 # 2. 用自带示例四视图跑零成本全流程演练（0 Codex 额度，0 Tripo 积分）
 npm run demo
 
 # 3. 启动内置本地 3D Web 工作台（5 阶段可视化操作 + Three.js 模型/线框/骨骼/动作检视器）
 npm run ui
-# -> 自动打开 http://127.0.0.1:4173（支持拖入任意 .glb 实时查线框、骨骼、挂点与动作）
+# -> 自动打开 http://127.0.0.1:4173（开箱自动加载冷面精灵 3D 成品模型 + 14 段动作库）
 ```
 
-确认环境就绪后，直接拿自带示例四视图跑出你的第一个真实 3D 绑骨 GLB：
+确认环境就绪后，用**任意支持 MCP 的 AI Agent**（Antigravity、Cursor、Windsurf、Claude Code、Codex CLI、Gemini CLI 或自定义 CLI）连接官方 Tripo Studio MCP（`https://msapi.tripo3d.ai/mcp`）即可跑出第一个真实 3D 绑骨 GLB：
+
+```json
+// 通用 MCP 配置（适用于 Cursor / Windsurf / Antigravity / Claude Desktop 等任意宿主）
+{ "mcpServers": { "tripo": { "type": "http", "url": "https://msapi.tripo3d.ai/mcp" } } }
+```
 
 ```bash
-# 首次接入 Tripo Studio 官方 MCP（浏览器点一次 OAuth 同意，无需输密码）
+# 推荐命令行预设（Claude Code CLI）：
 claude mcp add --transport http --scope user --client-id studio-claude-code --callback-port 3000 tripo https://msapi.tripo3d.ai/mcp
 claude mcp login tripo
 
-# 一条命令完成上传 → Nexus v2 生成 → Mixamo 自动绑骨 → 下载与收货校验（约 130 积分，Tripo 端约 86 秒）
+# 自动探测本机可用的 MCP CLI（claude [推荐] → codex → gemini），或传 --runner manual / custom 交给任意 IDE Agent 执行：
 node bin/charpipe.mjs tripo mcp \
+  --runner auto \
   --name sample_ranger \
   --input-dir examples/sample-character \
   --out-dir workspace/tripo/sample_ranger \
   --yes
+# （约 130 Tripo 积分，Tripo 端约 86 秒）
 ```
 
 ---

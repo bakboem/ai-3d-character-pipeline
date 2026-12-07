@@ -2,7 +2,9 @@
 
 # AI 3D Character & Animation Pipeline (`charpipe`)
 
-**Codex CLI 4-View Concept Art → Tripo Studio MCP (Nexus v2) → Blender Rig/Weight Refine & Meshopt GLB → Mixamo T-to-A Baking → 19 Motion Repair Tools**
+**Agent-Agnostic 4-View Concept Art → Tripo Studio MCP (Nexus v2) → Blender Rig/Weight Refine & Meshopt GLB → Mixamo T-to-A Baking → 19 Motion Repair Tools**
+
+<sub>Works with <b>any AI Agent / MCP Host</b> (Antigravity, Cursor, Windsurf, Claude Code, Codex CLI, Gemini CLI, OpenCode, custom CLI) — <b>Codex CLI</b> &amp; <b>Claude Code</b> included as recommended presets · <a href="./AGENTS.md">AGENTS.md</a></sub>
 
 [![CI](https://github.com/bakboem/ai-3d-character-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/bakboem/ai-3d-character-pipeline/actions/workflows/ci.yml)
 [![Live 3D Demo — senk.dev](https://img.shields.io/badge/Live%203D%20Demo-senk.dev-238636.svg)](https://senk.dev)
@@ -66,27 +68,38 @@ npm install
 # 1. Check Node, Python, Blender, Codex CLI, Claude Tripo MCP & basisu readiness
 npm run doctor
 
+# (Optional) Preview or auto-install any missing local dependencies (macOS brew / Windows winget / npm / MCP)
+npm run setup
+npm run setup -- --yes
+
 # 2. Run zero-cost end-to-end dry-run (0 Codex quota, 0 Tripo credits)
 npm run demo
 
 # 3. Launch the built-in local Web Studio (5-stage workbench + Three.js 3D GLB/rig/anim viewer)
 npm run ui
-# -> opens http://127.0.0.1:4173 (drag & drop any .glb, inspect wireframe/bones/sockets/animations)
+# -> opens http://127.0.0.1:4173 (auto-loads the bundled 3D sample character + 14 motion clips)
 ```
 
-Ready to generate your first real 3D rigged GLB from the bundled sample?
+Ready to generate your first real 3D rigged GLB from the bundled sample? Connect **any MCP-capable AI agent** (Antigravity, Cursor, Windsurf, Claude Code, Codex CLI, Gemini CLI, or custom CLI) to Tripo Studio MCP (`https://msapi.tripo3d.ai/mcp`):
+
+```json
+// Standard MCP config for Cursor / Windsurf / Antigravity / Claude Desktop / etc.
+{ "mcpServers": { "tripo": { "type": "http", "url": "https://msapi.tripo3d.ai/mcp" } } }
+```
 
 ```bash
-# One-time Tripo Studio MCP OAuth login (browser click, no password required)
+# Option A (Recommended CLI Preset — Claude Code):
 claude mcp add --transport http --scope user --client-id studio-claude-code --callback-port 3000 tripo https://msapi.tripo3d.ai/mcp
 claude mcp login tripo
 
-# Generate & auto-rig the bundled sample (~130 Tripo credits, ~86s Tripo server time)
+# Run Stage 2 via auto-detected MCP CLI (claude [recommended] -> codex -> gemini), custom CLI, or IDE handoff (--runner manual):
 node bin/charpipe.mjs tripo mcp \
+  --runner auto \
   --name sample_ranger \
   --input-dir examples/sample-character \
   --out-dir workspace/tripo/sample_ranger \
   --yes
+# (Estimated cost: ~130 Tripo credits, ~86s Tripo server time)
 ```
 
 ---

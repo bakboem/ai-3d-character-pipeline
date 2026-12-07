@@ -5,12 +5,19 @@
   "tripoDir": "./workspace/tripo",
   "modelsDir": "./workspace/models",
   "animationsDir": "./workspace/animations",
+  "concept": {
+    "engine": "codex",
+    "agentCmd": ""
+  },
   "mixamo": {
     "inboxDir": "./workspace/mixamo/_inbox",
     "libraryDir": "./workspace/mixamo/raw",
     "uploadDir": "./workspace/mixamo/upload"
   },
   "tripo": {
+    "runner": "auto",
+    "runnerCmd": "",
+    "mcpUrl": "https://msapi.tripo3d.ai/mcp",
     "family": "smart_mesh",
     "modelVersion": "Nexus-v2.0-20260801",
     "textureQuality": "detailed",
