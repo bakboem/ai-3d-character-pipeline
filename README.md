@@ -308,7 +308,7 @@ node bin/charpipe.mjs motion wrist-align \
 
 - **Codex CLI / OpenAI**: Follow OpenAI's usage terms for ChatGPT subscriptions and image generation.
 - **Tripo Studio**: Models generated via Tripo Studio are subject to Tripo's license and credit system.
-- **Mixamo**: Mixamo animations are free for commercial use in games/apps, but raw Mixamo character/animation files may **not** be redistributed standalone or used to train ML models. This repository contains only tooling and an empty 24-node canonical bone hierarchy (`biped_skeleton.glb`, 0 meshes, 0 textures, 0 animation clips).
+- **Mixamo**: Mixamo animations are free for commercial use in games/apps, but raw Mixamo character/animation files may **not** be redistributed standalone or used to train ML models. The canonical bone hierarchy (`stage4-mixamo/biped_skeleton.glb`) contains 0 meshes/textures/clips; the demo files in `examples/sample-character/` are strictly for local pipeline evaluation only.
 
 ## Built With This Pipeline
 
@@ -322,4 +322,5 @@ If this pipeline saved you hours of 3D rigging, Mixamo baking, or armor weight d
 
 ## License
 
-[MIT](./LICENSE)
+- **Code, scripts, prompts, Web Studio & docs**: [MIT License](./LICENSE)
+- **Sample character art, 3D models & showcase media (`examples/sample-character/`, `docs/assets/`)**: **All Rights Reserved — Non-Commercial Demo & Testing Only** (no commercial game release, redistribution, or AI training without written permission). See [examples/sample-character/LICENSE.md](./examples/sample-character/LICENSE.md).

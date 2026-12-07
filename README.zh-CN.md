@@ -308,7 +308,7 @@ node bin/charpipe.mjs motion wrist-align \
 
 - **Codex CLI / OpenAI**：请遵守 OpenAI 关于 ChatGPT 订阅与图像生成的使用条款。
 - **Tripo Studio**：模型生成积分与授权以 Tripo Studio 官方条款为准。
-- **Mixamo**：Mixamo 动作免费可商用，但原始角色与动作文件不得单独二次分发或用于训练机器学习模型。本仓库仅包含处理脚本与一个空的 24 节点标准 Mixamo 骨架层级（`biped_skeleton.glb`，0 网格、0 贴图、0 动作片段）。
+- **Mixamo**：Mixamo 动作免费可商用，但原始角色与动作文件不得单独二次分发或用于训练机器学习模型。`stage4-mixamo/biped_skeleton.glb` 仅为空的 24 节点标准骨架层级；`examples/sample-character/` 中的示例模型与动作文件仅限本地跑通演示与验收使用，禁止商用或二次分发。
 
 ## 实机项目展示
 
@@ -320,6 +320,7 @@ node bin/charpipe.mjs motion wrist-align \
 
 [![通过 Wise 请我喝杯咖啡](https://img.shields.io/badge/☕%20请我喝杯咖啡-Wise-9FE870?style=for-the-badge&logo=wise&logoColor=163300)](https://wise.com/pay/me/fanb103)
 
-## 开源协议
+## 开源协议与资产版权声明
 
-[MIT](./LICENSE)
+- **代码、自动化脚本、Prompt 模板、Web Studio 与文档**：采用 [MIT 协议](./LICENSE) 开源，可自由商用与修改。
+- **示例角色原画、3D 模型、演示动作与展示图（`examples/sample-character/`、`docs/assets/`）**：**保留所有权利（All Rights Reserved）——仅限本地学习与管线测试演示**，未经作者书面授权禁止用于商业游戏发布、二次分发或 AI 训练，详见 [examples/sample-character/LICENSE.md](./examples/sample-character/LICENSE.md)。
