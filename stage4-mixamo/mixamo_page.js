@@ -1,8 +1,14 @@
 /**
- * Stage 4 — Mixamo Browser Console Helper (Rate-Limit-Safe Batch Downloader).
+ * Stage 4 — OPTIONAL Mixamo Browser Console Helper (unofficial export endpoints).
  *
- * Paste into DevTools Console on an already-logged-in https://www.mixamo.com tab.
- * Note: Never print access_token or signed job_result URLs to logs.
+ * TERMS RISK: this script calls Mixamo's undocumented `/api/v1/animations/export`
+ * and `/api/v1/characters/:id/monitor` endpoints. That is NOT the supported
+ * Mixamo download path and may violate Adobe Mixamo terms of use. The default
+ * workflow is: use the mixamo.com "Download" button, save FBX/ZIP into
+ * `workspace/mixamo/_inbox`, then `charpipe mixamo collect` + `charpipe mixamo bake`.
+ *
+ * Paste into DevTools Console on an already-logged-in https://www.mixamo.com tab
+ * only if you accept that risk. Never print access_token or signed job_result URLs.
  * Configure your browser's download directory to your dedicated Mixamo inbox folder
  * (see `collect_downloads.py`).
  *

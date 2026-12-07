@@ -1,0 +1,32 @@
+name: Bug report
+description: Something in the CLI, Studio, or a stage tool is wrong
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks. Please run `node bin/charpipe.mjs doctor --json` and paste the redacted output.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Expected vs actual, including command and exit code.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: Minimal commands. Do not paste API keys, Mixamo tokens, or `~/.codex` logs with secrets.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS / Node / Python / Blender
+      placeholder: "Linux, Node 22.23, Python 3.12, Blender not installed"
+  - type: textarea
+    id: doctor
+    attributes:
+      label: `charpipe doctor --json` (redacted)
+      render: json

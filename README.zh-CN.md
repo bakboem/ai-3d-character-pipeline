@@ -66,7 +66,8 @@ cd ai-3d-character-pipeline
 npm install
 
 # 1. 一键检测 Node、Python、Blender、Codex CLI、Claude Tripo MCP 与 basisu 状态
-npm run doctor
+npm run doctor                 # 缺 Blender / Node / Python 时退出码非 0
+npm run doctor -- --ci         # CI / 无 Blender：只要求 Node + Python
 
 # （如存在缺失依赖）查看本机安装命令或一键自动补齐（自动适配 macOS brew / Windows winget / npm / MCP）
 npm run setup
@@ -74,10 +75,11 @@ npm run setup -- --yes
 
 # 2. 用自带示例四视图跑零成本全流程演练（0 Codex 额度，0 Tripo 积分）
 npm run demo
+node bin/charpipe.mjs qa examples/sample-character/sample_ranger.glb
 
 # 3. 启动内置本地 3D Web 工作台（5 阶段可视化操作 + Three.js 模型/线框/骨骼/动作检视器）
 npm run ui
-# -> 自动打开 http://127.0.0.1:4173（开箱自动加载冷面精灵 3D 成品模型 + 14 段动作库）
+# -> 自动打开 http://127.0.0.1:4173（加载示例角色 + 程序生成占位 idle；不附带 Mixamo 动作文件）
 ```
 
 确认环境就绪后，用**任意支持 MCP 的 AI Agent**（Antigravity、Cursor、Windsurf、Claude Code、Codex CLI、Gemini CLI 或自定义 CLI）连接官方 Tripo Studio MCP（`https://msapi.tripo3d.ai/mcp`）即可跑出第一个真实 3D 绑骨 GLB：
@@ -152,6 +154,7 @@ node bin/charpipe.mjs doctor
 
 > **Windows 说明**：`stage4-mixamo/bake_library.sh` 与 `preview_videos.sh` 可通过 Git Bash 或 WSL 运行；其余所有 Node/Python 单步与编排命令（`concept gen`、`tripo mcp`、`refine all`、`mixamo bake-one`、`mixamo merge` 及全部阶段 5 修复工具）均可直接在 Windows PowerShell / CMD 原生运行。
 > **`basisu`（KTX2）为可选项**：macOS 可 `brew install basis_universal`，未安装时只需给 `refine all` / `process` 加上 `--no-ktx2` 即可自动改用 WebP 贴图压缩。
+> **Python**：CLI（`check_glb.py`、Tripo dry-run、收集器等）只用 **Python 3.10+ 标准库**，见 `requirements.txt`。Blender 脚本跑在 Blender 4.x/5.x 内，使用自带的 `bpy` 与 `numpy`。`doctor` / `demo` / `qa` 无需 `pip install`。
 
 ---
 
@@ -238,8 +241,8 @@ node bin/charpipe.mjs refine fist-socket --write --side R workspace/models/hero_
 node bin/charpipe.mjs mixamo decode workspace/models/hero_01.glb /tmp/hero_01_dec.glb
 node bin/charpipe.mjs mixamo to-fbx /tmp/hero_01_dec.glb workspace/mixamo/upload/hero_01.fbx
 
-# 2. 在 Mixamo 网页上传 hero_01.fbx 完成自动绑定，控制台粘贴 stage4-mixamo/mixamo_page.js 发起限流下载，
-#    并用 collect 从专用收件箱回收：
+# 2. HUMAN_GATE：在 mixamo.com 上传 FBX、Auto-Rigger，用官网 Download 存到 workspace/mixamo/_inbox（默认路径）。
+node bin/charpipe.mjs mixamo gate --name hero_01
 node bin/charpipe.mjs mixamo collect \
   --inbox workspace/mixamo/_inbox \
   --out workspace/mixamo/raw \
@@ -257,7 +260,7 @@ node bin/charpipe.mjs mixamo bake \
   --chars "hero_01"
 ```
 
-详细操作见 [docs/mixamo-workflow.md](./docs/mixamo-workflow.md)。
+详细操作与 HUMAN_GATE 清单见 [docs/mixamo-workflow.md](./docs/mixamo-workflow.md)。默认请用 Mixamo 官网 Download；`mixamo_page.js`（非官方导出接口）仅作可选项，可能违反 Adobe 条款。
 
 ### 阶段 5：动作修复与质检（19 个工具）
 
@@ -289,15 +292,15 @@ node bin/charpipe.mjs motion wrist-align \
 ## 目录结构
 
 ```text
-├── bin/charpipe.mjs             # 统一 CLI 入口（doctor / demo / init 及 5 大阶段全部子命令）
-├── lib/config.mjs               # 跨平台配置加载与 Blender 自动探测（macOS / Win / Linux）
+├── bin/charpipe.mjs             # 统一 CLI（doctor / demo / qa / run / init 及 5 大阶段）
+├── lib/                         # 共享模块（doctor、QA、status.json、Studio 安全、动作包装层）
 ├── pipeline.config.example.json # 管线配置模板
-├── examples/sample-character/   # 自带示例四视图与 clips.map（供 npm run demo 开箱验证）
+├── examples/sample-character/   # 四视图 PNG + sample_ranger.glb + clips.map（不含 Mixamo 动作 GLB）
 ├── prompts/                     # 通用正交四视图与防大拇指/空心拳 Prompt 模板
 ├── stage1-concept/              # Codex 出图、手臂/多边形遮罩、批量出图与审阅大图
 ├── stage2-tripo/                # Tripo 官方 MCP 编排、GLB 质检、正交渲染与 legacy-canvas/
 ├── stage3-refine/               # Blender 绑骨/权重精修 + GLB 压制与挂点/对齐工具
-├── stage4-mixamo/               # GLB→FBX、Mixamo 限流下载脚本、回收、T→A 烘焙与预览
+├── stage4-mixamo/               # GLB→FBX、可选 Mixamo 控制台脚本、回收、T→A 烘焙与预览
 ├── stage5-motion-repair/        # 19 个动作修复工具（贴地、原地、镜像、拼接、手腕求解等）
 └── docs/                        # 视觉对比资产与深度避坑文档
 ```
@@ -307,8 +310,8 @@ node bin/charpipe.mjs motion wrist-align \
 ## 第三方服务条款说明
 
 - **Codex CLI / OpenAI**：请遵守 OpenAI 关于 ChatGPT 订阅与图像生成的使用条款。
-- **Tripo Studio**：模型生成积分与授权以 Tripo Studio 官方条款为准。
-- **Mixamo**：Mixamo 动作免费可商用，但原始角色与动作文件不得单独二次分发或用于训练机器学习模型。`stage4-mixamo/biped_skeleton.glb` 仅为空的 24 节点标准骨架层级；`examples/sample-character/` 中的示例模型与动作文件仅限本地跑通演示与验收使用，禁止商用或二次分发。
+- **Tripo Studio**：模型生成积分与授权以 Tripo Studio 官方条款为准。仓库默认指向官网 `https://www.tripo3d.ai`。`lib/env.mjs` 中的 `TRIPO_STUDIO_AFFILIATE_URL`（`tripo.pxf.io`）是可选联盟/邀请链接，**不是默认值**，若使用须明确披露。
+- **Mixamo**：Mixamo 动作可在成品游戏中商用，但**不要单独公开分发**原始动作文件，也不可用于训练机器学习模型。本仓库**不附带** Mixamo 动作 GLB；请本地烘焙后放在 gitignore 的 `workspace/`。`clips.map` 只是烘焙配方。`stage4-mixamo/biped_skeleton.glb` 为空骨架层级；`examples/sample-character/` 中的示例原画与角色模型仅限本地跑通，禁止商用或二次分发。
 
 ## 实机项目展示
 
@@ -322,5 +325,6 @@ node bin/charpipe.mjs motion wrist-align \
 
 ## 开源协议与资产版权声明
 
-- **代码、自动化脚本、Prompt 模板、Web Studio 与文档**：采用 [MIT 协议](./LICENSE) 开源，可自由商用与修改。
-- **示例角色原画、3D 模型、演示动作与展示图（`examples/sample-character/`、`docs/assets/`）**：**保留所有权利（All Rights Reserved）——仅限本地学习与管线测试演示**，未经作者书面授权禁止用于商业游戏发布、二次分发或 AI 训练，详见 [examples/sample-character/LICENSE.md](./examples/sample-character/LICENSE.md)。
+- **代码、自动化脚本、Prompt 模板、Web Studio 与文档**：采用 [MIT 协议](./LICENSE) 开源 © bakboem（BAI FAN）。
+- **示例角色原画与 3D 模型（`examples/sample-character/` 的 PNG 与 `sample_ranger.glb`）**：**保留所有权利——仅限本地学习与管线测试**，详见 [examples/sample-character/LICENSE.md](./examples/sample-character/LICENSE.md)。
+- **`docs/assets/tripo-logo-*.png`** 为第三方商标，不在上述「保留所有权利」声明范围内。
