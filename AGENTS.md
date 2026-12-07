@@ -11,7 +11,7 @@ Recommended presets (optional, never required): **Codex CLI** for Stage 1 `$0` A
 | Rule | Detail |
 |---|---|
 | **Never add `--yes` unless the human explicitly approved spending** | Stage 1 Codex/OpenAI and Stage 2 Tripo (~130 credits) stay dry-run. `charpipe run` never auto-spends. |
-| **Never ship Mixamo animation files** | `clips.map` (a bake recipe) is fine. Do not commit `*_motion.glb` or raw Mixamo FBX. Games may *use* Mixamo clips; public standalone redistribution is not allowed. |
+| **Do not add extra Mixamo animation binaries** | The bundled demo library `examples/sample-character/sample_ranger_motion.glb` is an owner-approved local preview (Mixamo-baked via `clips.map`). Do not commit additional Mixamo FBX/`*_motion.glb` packs. Studio falls back to a procedural idle if that sample file is missing. |
 | **Keep `workspace/` out of git** | Generated private assets belong there. |
 | **Web Studio is not a shell** | Do not send `agentCmd` / `runnerCmd` through `/api/run`. Custom commands are CLI-only. |
 | **HUMAN_GATE = stop** | Mixamo upload / Auto-Rigger / download is human-only. Write `workspace/<name>/status.json` and wait. |
@@ -180,4 +180,4 @@ The official sample has `socket_*` joints in the skin. That is valid Stage 3 out
 
 ## 5. Visual check
 
-`npm run ui` — mesh triangles, wireframe, Mixamo bones, weapon sockets, animations. If no locally baked library is present, the viewer plays a **procedural placeholder idle** (not Mixamo).
+`npm run ui` — mesh triangles, wireframe, Mixamo bones, weapon sockets, animations. Prefers bundled `sample_ranger_motion.glb` when present; otherwise plays a **procedural placeholder idle**.

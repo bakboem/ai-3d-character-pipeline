@@ -47,7 +47,7 @@ Usage:
   charpipe ui [--port 4173]             Launch local Web Studio (5-stage workbench + Three.js 3D viewer)
   charpipe doctor [--json] [--ci]       Check core tools; exit 1 if required deps missing (Blender unless --ci)
   charpipe setup [--yes] [--core-only]  Show or auto-install missing tools (supports --only <id,...>)
-  charpipe demo                         Zero-cost dry-run + QA of examples/sample-character/ (no Mixamo clips)
+  charpipe demo                         Zero-cost dry-run + QA of examples/sample-character/ (uses bundled motion if present)
   charpipe qa [--json] <glb...>         Validate a finished GLB (tris, Mixamo bones, sockets, textures, clips)
   charpipe run --name <char> [--from S] [--to S]   Orchestrate stages (default dry-run; paid steps never auto-run)
   charpipe init                         Create pipeline.config.json in current directory

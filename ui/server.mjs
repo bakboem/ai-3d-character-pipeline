@@ -17,6 +17,7 @@ import { extname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { REPO_ROOT, loadConfig } from '../lib/config.mjs';
 import { VALID_CHECK_IDS, inspectEnvironment, TRIPO_STUDIO_URL } from '../lib/env.mjs';
+import { pickDemoMotion, SAMPLE_MOTION_REL } from '../lib/demo.mjs';
 import { safeJoin } from '../lib/paths.mjs';
 import {
   checkRequestOrigin,
@@ -159,10 +160,7 @@ function scanAssets() {
   });
 
   const demoChar = glbs.find((g) => g.name === 'examples/sample-character/sample_ranger.glb') ?? glbs[0] ?? null;
-  const demoMotion =
-    anims.find((a) => a.name.includes('placeholder_idle')) ??
-    anims.find((a) => a.name.startsWith('workspace/')) ??
-    null;
+  const demoMotion = pickDemoMotion(anims);
 
   return {
     viewSets,
@@ -170,8 +168,9 @@ function scanAssets() {
     anims,
     prompts,
     demo: { character: demoChar, motion: demoMotion },
-    notice:
-      'Bundled Mixamo animation files are not redistributed. Load a locally baked library, or use the procedural placeholder idle in the viewer.',
+    notice: demoMotion?.name === SAMPLE_MOTION_REL
+      ? 'Loading bundled sample_ranger_motion.glb (Mixamo-baked demo clips, local evaluation only).'
+      : 'No bundled Mixamo sample library; the viewer uses a procedural placeholder idle, or load a locally baked GLB.',
   };
 }
 

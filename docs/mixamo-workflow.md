@@ -10,7 +10,7 @@ Stage 4 solves this cleanly:
 3. Bake each Mixamo FBX onto the character's own A-pose skeleton in Blender using **world-space `COPY_TRANSFORMS` constraints** (`mixamo_char_bake.py`).
 4. Merge the baked animations into a compact, skeleton-only, meshopt-compressed GLB library (`mixamo_char_merge.mjs`).
 
-> **Terms:** Mixamo animations may be used in shipped games and apps. Do **not** publicly redistribute standalone Mixamo animation files, and do not use them to train ML models. This repository does not ship Mixamo clips.
+> **Terms:** Mixamo animations may be used in shipped games and apps. Do not use Mixamo files to train ML models. This repository ships one local-demo Mixamo-baked library, `examples/sample-character/sample_ranger_motion.glb` (from `clips.map`), for Studio / `npm run demo`. Additional Mixamo packs should be baked locally into gitignored `workspace/`.
 >
 > **HUMAN_GATE:** `charpipe mixamo gate --name <char>` prints a checklist and writes `workspace/<name>/status.json` (`stages.mixamo.state = "HUMAN_GATE"`) so agents can pause without guessing.
 >

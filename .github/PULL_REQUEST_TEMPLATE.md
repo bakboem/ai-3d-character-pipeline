@@ -4,7 +4,7 @@
 
 ## Checklist (A / B / C)
 
-- [ ] **A. License / safety** — no Mixamo animation binaries; Studio CSRF/token/path checks; Mixamo helper still optional; Tripo links are official unless affiliate is disclosed
+- [ ] **A. License / safety** — do not add extra Mixamo packs beyond the bundled sample motion GLB; Studio CSRF/token/path checks; Mixamo helper still optional; Tripo links are official unless affiliate is disclosed
 - [ ] **B. Engineering hygiene** — docs, LICENSE, Python notes, paths, templates
 - [ ] **C. Agent autonomy** — `doctor --json/--ci`, `qa`, `run`, HUMAN_GATE, Stage 5 `--help/--json`, hole-check timeout/progress
 

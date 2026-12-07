@@ -79,7 +79,7 @@ node bin/charpipe.mjs qa examples/sample-character/sample_ranger.glb
 
 # 3. 启动内置本地 3D Web 工作台（5 阶段可视化操作 + Three.js 模型/线框/骨骼/动作检视器）
 npm run ui
-# -> 自动打开 http://127.0.0.1:4173（加载示例角色 + 程序生成占位 idle；不附带 Mixamo 动作文件）
+# -> 自动打开 http://127.0.0.1:4173（加载示例角色 + 随仓库附带的 sample_ranger_motion.glb；若该文件缺失则回退占位 idle）
 ```
 
 确认环境就绪后，用**任意支持 MCP 的 AI Agent**（Antigravity、Cursor、Windsurf、Claude Code、Codex CLI、Gemini CLI 或自定义 CLI）连接官方 Tripo Studio MCP（`https://msapi.tripo3d.ai/mcp`）即可跑出第一个真实 3D 绑骨 GLB：
@@ -295,7 +295,7 @@ node bin/charpipe.mjs motion wrist-align \
 ├── bin/charpipe.mjs             # 统一 CLI（doctor / demo / qa / run / init 及 5 大阶段）
 ├── lib/                         # 共享模块（doctor、QA、status.json、Studio 安全、动作包装层）
 ├── pipeline.config.example.json # 管线配置模板
-├── examples/sample-character/   # 四视图 PNG + sample_ranger.glb + clips.map（不含 Mixamo 动作 GLB）
+├── examples/sample-character/   # 四视图 PNG + sample_ranger.glb + sample_ranger_motion.glb + clips.map
 ├── prompts/                     # 通用正交四视图与防大拇指/空心拳 Prompt 模板
 ├── stage1-concept/              # Codex 出图、手臂/多边形遮罩、批量出图与审阅大图
 ├── stage2-tripo/                # Tripo 官方 MCP 编排、GLB 质检、正交渲染与 legacy-canvas/
@@ -311,7 +311,7 @@ node bin/charpipe.mjs motion wrist-align \
 
 - **Codex CLI / OpenAI**：请遵守 OpenAI 关于 ChatGPT 订阅与图像生成的使用条款。
 - **Tripo Studio**：模型生成积分与授权以 Tripo Studio 官方条款为准。仓库默认指向官网 `https://www.tripo3d.ai`。`lib/env.mjs` 中的 `TRIPO_STUDIO_AFFILIATE_URL`（`tripo.pxf.io`）是可选联盟/邀请链接，**不是默认值**，若使用须明确披露。
-- **Mixamo**：Mixamo 动作可在成品游戏中商用，但**不要单独公开分发**原始动作文件，也不可用于训练机器学习模型。本仓库**不附带** Mixamo 动作 GLB；请本地烘焙后放在 gitignore 的 `workspace/`。`clips.map` 只是烘焙配方。`stage4-mixamo/biped_skeleton.glb` 为空骨架层级；`examples/sample-character/` 中的示例原画与角色模型仅限本地跑通，禁止商用或二次分发。
+- **Mixamo**：Mixamo 动作可在成品游戏中商用，不可用于训练机器学习模型。本仓库随附一份供本地演示的 Mixamo 烘焙动作库 `examples/sample-character/sample_ranger_motion.glb`（由 `clips.map` 烘焙），方便 Studio / `npm run demo` 预览。额外的 Mixamo 包请本地烘焙后放进 gitignore 的 `workspace/`。`stage4-mixamo/biped_skeleton.glb` 为空骨架层级；示例原画、角色 GLB 与该动作文件仅限管线评估。
 
 ## 实机项目展示
 
@@ -326,5 +326,5 @@ node bin/charpipe.mjs motion wrist-align \
 ## 开源协议与资产版权声明
 
 - **代码、自动化脚本、Prompt 模板、Web Studio 与文档**：采用 [MIT 协议](./LICENSE) 开源 © bakboem（BAI FAN）。
-- **示例角色原画与 3D 模型（`examples/sample-character/` 的 PNG 与 `sample_ranger.glb`）**：**保留所有权利——仅限本地学习与管线测试**，详见 [examples/sample-character/LICENSE.md](./examples/sample-character/LICENSE.md)。
+- **示例角色原画、3D 模型与演示动作（`examples/sample-character/` 的 PNG、`sample_ranger.glb`、`sample_ranger_motion.glb`）**：**保留所有权利——仅限本地学习与管线测试**。其中动作 GLB 来自 Mixamo 烘焙，仅作本仓库本地预览。详见 [examples/sample-character/LICENSE.md](./examples/sample-character/LICENSE.md)。
 - **`docs/assets/tripo-logo-*.png`** 为第三方商标，不在上述「保留所有权利」声明范围内。

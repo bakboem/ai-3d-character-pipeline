@@ -16,7 +16,7 @@ If you have Blender installed, also run `node bin/charpipe.mjs doctor` (exit 0) 
 
 ## Rules of the road
 
-1. **No Mixamo animation files in git.** `clips.map` (a recipe) is fine. Baked Mixamo GLBs are not. Generate a procedural placeholder (`charpipe demo`) or load a locally baked library.
+1. **Do not add extra Mixamo animation binaries.** The bundled `examples/sample-character/sample_ranger_motion.glb` is the allowed local-demo library. `clips.map` (a recipe) is fine. Further Mixamo packs belong in gitignored `workspace/` after a local bake.
 2. **No silent `--yes`.** Paid Stage 1 / Stage 2 commands must stay dry-run unless the user asked to spend quota/credits.
 3. **Do not rewrite git history** or force-push `main`. If a sensitive binary must be purged, document `git filter-repo` for the owner; do not run it in a PR.
 4. Keep Stage 5 tools callable through `charpipe motion <tool> --help` / `--json`.
