@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="./docs/assets/charpipe-logo.png" alt="charpipe" width="168" />
+
 # AI 3D 角色与动作全流程生产管线 (`charpipe`)
 
 **兼容任意 AI Agent 的四视图出图 → Tripo Studio MCP（Nexus v2）建构 → Blender 精修与 Meshopt GLB 压制 → Mixamo 限流下载与 T→A 烘焙 → 19 个动作修复工具**

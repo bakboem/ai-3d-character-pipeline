@@ -13,10 +13,20 @@
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join, normalize, relative, resolve } from 'node:path';
+import { extname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { REPO_ROOT, loadConfig } from '../lib/config.mjs';
-import { VALID_CHECK_IDS, inspectEnvironment } from '../lib/env.mjs';
+import { inspectEnvironment } from '../lib/env.mjs';
+import { safeJoin } from '../lib/paths.mjs';
+import { assertPaidConfirmation, buildCharpipeArgs } from '../lib/studio-run.mjs';
+import {
+  checkRequestOrigin,
+  extractSessionToken,
+  MUTATING_API,
+  newSessionToken,
+  TOKEN_API,
+  tokenMatches,
+} from '../lib/ui-security.mjs';
 
 const { values: opt } = parseArgs({
   options: {
@@ -29,6 +39,7 @@ const PORT = Number(opt.port) || 4173;
 const HOST = '127.0.0.1';
 const UI_HTML = resolve(REPO_ROOT, 'ui/index.html');
 const CHARPIPE_BIN = resolve(REPO_ROOT, 'bin/charpipe.mjs');
+const SESSION_TOKEN = process.env.CHARPIPE_UI_TOKEN || newSessionToken();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -71,11 +82,10 @@ function serveStaticFile(res, fullPath) {
   res.end(readFileSync(fullPath));
 }
 
-function safeJoin(baseDir, subPath) {
-  const cleaned = normalize(decodeURIComponent(subPath)).replace(/^(\.\.(\/|\\|$))+/, '');
-  const full = resolve(baseDir, cleaned);
-  if (!full.startsWith(baseDir)) return null;
-  return full;
+function injectStudioHtml() {
+  const html = readFileSync(UI_HTML, 'utf8');
+  const boot = `<script>window.CHARPIPE_TOKEN=${JSON.stringify(SESSION_TOKEN)};window.CHARPIPE_ORIGIN=${JSON.stringify(`http://${HOST}:${PORT}`)};</script>`;
+  return html.replace('</head>', `${boot}\n</head>`);
 }
 
 function runDoctorJson() {
@@ -154,94 +164,6 @@ function scanAssets() {
   return { viewSets, glbs, anims, prompts, demo: { character: demoChar, motion: demoMotion } };
 }
 
-function buildCharpipeArgs(payload) {
-  const { action, params = {} } = payload ?? {};
-  switch (action) {
-    case 'demo':
-      return ['demo'];
-    case 'doctor':
-      return ['doctor'];
-    case 'setup': {
-      const args = ['setup'];
-      if (params.coreOnly) args.push('--core-only');
-      if (params.only) {
-        const clean = String(params.only)
-          .split(',')
-          .map((s) => s.trim())
-          .filter((s) => VALID_CHECK_IDS.has(s));
-        if (clean.length > 0) args.push('--only', clean.join(','));
-      }
-      if (params.yes) args.push('--yes');
-      return args;
-    }
-    case 'concept-gen': {
-      const engine = ['codex', 'custom', 'manual', 'openai'].includes(String(params.engine))
-        ? String(params.engine)
-        : 'codex';
-      const args = [
-        'concept', 'gen',
-        '--engine', engine,
-        '--prompt', String(params.prompt || 'prompts/multiview/character_front.md'),
-        '--out', String(params.out || 'workspace/concepts/hero_01/front.png'),
-      ];
-      if (engine === 'custom' && params.agentCmd) args.push('--agent-cmd', String(params.agentCmd));
-      if (params.ref) args.push('--ref', String(params.ref));
-      if (params.landscape) args.push('--landscape');
-      if (engine === 'openai' && params.yes) args.push('--allow-paid');
-      if (params.yes) args.push('--yes');
-      return args;
-    }
-    case 'tripo-mcp': {
-      const runner = ['auto', 'claude', 'codex', 'gemini', 'custom', 'manual'].includes(String(params.runner))
-        ? String(params.runner)
-        : 'auto';
-      const args = [
-        'tripo', 'mcp',
-        '--name', String(params.name || 'sample_ranger'),
-        '--input-dir', String(params.inputDir || 'examples/sample-character'),
-        '--out-dir', String(params.outDir || 'workspace/tripo/sample_ranger'),
-        '--runner', runner,
-        '--face-limit', String(params.faceLimit || 20000),
-      ];
-      if (runner === 'custom' && params.runnerCmd) args.push('--runner-cmd', String(params.runnerCmd));
-      if (params.noRig) args.push('--no-rig');
-      if (params.yes) args.push('--yes');
-      return args;
-    }
-    case 'tripo-check':
-      if (!params.file) throw new Error('Missing GLB file path');
-      return ['tripo', 'check', String(params.file)];
-    case 'refine-all': {
-      if (!params.input || !params.output) throw new Error('Missing input or output GLB path');
-      const args = [
-        'refine', 'all',
-        '--in', String(params.input),
-        '--out', String(params.output),
-        '--texture-px', String(params.texturePx || 2048),
-      ];
-      if (params.base) args.push('--base', String(params.base));
-      if (params.noKtx2) args.push('--no-ktx2');
-      if (params.pbr) args.push('--pbr');
-      return args;
-    }
-    case 'mixamo-to-fbx': {
-      if (!params.input || !params.output) throw new Error('Missing input GLB or output FBX path');
-      return ['mixamo', 'to-fbx', String(params.input), String(params.output)];
-    }
-    case 'motion-in-place': {
-      if (!params.lib || !params.clips) throw new Error('Missing animation library GLB or clip names');
-      const args = ['motion', 'in-place', String(params.lib), String(params.clips)];
-      if (!params.yes) args.push('--dry');
-      return args;
-    }
-    case 'motion-strip-fingers': {
-      if (!params.lib) throw new Error('Missing animation library GLB');
-      return ['motion', 'strip-fingers', String(params.lib)];
-    }
-    default:
-      throw new Error(`Unsupported action: ${action}`);
-  }
-}
 
 function startJob(charpipeArgs) {
   const id = String(nextJobId++);
@@ -306,8 +228,24 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://${HOST}:${PORT}`);
     const pathname = url.pathname;
 
+    const origin = checkRequestOrigin(req, { host: HOST, port: PORT });
+    if (!origin.ok) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end(`Forbidden (${origin.reason}). charpipe Studio binds to ${HOST}:${PORT} only.`);
+    }
+
+    if (TOKEN_API.test(pathname) || MUTATING_API.test(pathname)) {
+      const provided = extractSessionToken(req, url);
+      if (!tokenMatches(provided, SESSION_TOKEN)) {
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Missing or invalid X-Charpipe-Token' }));
+      }
+    }
+
     if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
-      return serveStaticFile(res, UI_HTML);
+      const html = injectStudioHtml();
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(html);
     }
 
     if (req.method === 'GET' && pathname.startsWith('/vendor/three/')) {
@@ -349,6 +287,7 @@ const server = createServer(async (req, res) => {
 
     if (req.method === 'POST' && pathname === '/api/run') {
       const body = JSON.parse((await readBody(req)) || '{}');
+      assertPaidConfirmation(body.action, body.params);
       const args = buildCharpipeArgs(body);
       const info = startJob(args);
       return sendJson(res, 200, info);
@@ -386,13 +325,17 @@ const server = createServer(async (req, res) => {
     res.writeHead(404);
     res.end('Not found');
   } catch (err) {
-    sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+    const msg = err instanceof Error ? err.message : String(err);
+    const status = /confirmPaid|Unsupported action|Missing /.test(msg) ? 400 : 500;
+    sendJson(res, status, { error: msg });
   }
 });
 
 server.listen(PORT, HOST, () => {
   const url = `http://${HOST}:${PORT}`;
   console.log(`\n  charpipe Studio running at ${url}`);
+  console.log(`  Loopback-only. Session token (also injected into the page): ${SESSION_TOKEN}`);
+  console.log('  Mutating APIs require Origin/Host match + X-Charpipe-Token. Custom agentCmd/runnerCmd are CLI-only.');
   console.log('  Press Ctrl+C to stop.\n');
   if (!opt['no-open']) {
     const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';

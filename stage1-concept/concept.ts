@@ -30,6 +30,7 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { assertSafeCustomCommand } from '../lib/unsafe-cmd.mjs';
 
 const API = process.env.OPENAI_API_BASE ?? 'https://api.openai.com/v1';
 const CODEX_TIMEOUT_MS = 15 * 60 * 1000;
@@ -275,6 +276,7 @@ function requestImageCustomAgent(
   if (!agentCmd.trim()) {
     throw new Error('Engine "custom" requires --agent-cmd "<command>" (or CHARPIPE_CONCEPT_CMD).');
   }
+  assertSafeCustomCommand(agentCmd, '--agent-cmd');
   const work = mkdtempSync(join(tmpdir(), 'charpipe-agent-'));
   try {
     const outFile = join(work, 'out.png');

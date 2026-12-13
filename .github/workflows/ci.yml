@@ -28,6 +28,9 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
 
+      - name: Unit tests
+        run: npm test
+
       - name: Python syntax check
         run: |
           python3 - << 'EOF'
