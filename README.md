@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="./docs/assets/charpipe-logo.png" alt="charpipe" width="168" />
+
 # AI 3D Character & Animation Pipeline (`charpipe`)
 
 **Agent-Agnostic 4-View Concept Art → Tripo Studio MCP (Nexus v2) → Blender Rig/Weight Refine & Meshopt GLB → Mixamo T-to-A Baking → 19 Motion Repair Tools**

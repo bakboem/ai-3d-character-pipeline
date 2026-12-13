@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>charpipe Studio — AI 3D Character & Animation Pipeline</title>
+  <link rel="icon" type="image/png" href="/files/docs/assets/charpipe-logo.png" />
+  <link rel="apple-touch-icon" href="/files/docs/assets/charpipe-logo.png" />
   <script type="importmap">
     {
       "imports": {
@@ -37,7 +39,7 @@
       padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--border); gap: 12px;
     }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; letter-spacing: 0.2px; }
-    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+    .brand-logo { width: 28px; height: 28px; border-radius: 7px; object-fit: cover; display: block; flex-shrink: 0; }
     .tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); font-weight: 600; }
     .top-actions { display: flex; align-items: center; gap: 8px; }
     .pill-btn {
@@ -277,7 +279,7 @@
   <!-- Top Bar -->
   <header class="topbar">
     <div class="brand">
-      <span class="brand-dot"></span>
+      <img class="brand-logo" src="/files/docs/assets/charpipe-logo.png" alt="charpipe" width="28" height="28" />
       <span>charpipe Studio</span>
       <span class="tag">5-Stage 3D Pipeline</span>
       <a class="pill-btn tripo" href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer" title="Open Tripo Studio">
@@ -355,12 +357,13 @@
           <select id="s1-engine" onchange="toggleCustomInputs()">
             <option value="codex" selected>Codex CLI (Recommended · $0 API)</option>
             <option value="manual">Any Agent / Export Prompt (Antigravity, Cursor, Web)</option>
-            <option value="custom">Custom Agent CLI (--agent-cmd)</option>
+            <option value="custom">Custom Agent CLI (use terminal, not UI)</option>
             <option value="openai">OpenAI-Compatible Image API (Paid)</option>
           </select>
         </label>
-        <label id="s1-agent-cmd-wrap" style="display:none;">Custom Agent Command
-          <input id="s1-agent-cmd" type="text" placeholder="e.g. my-agent-gen --out {out}" />
+        <label id="s1-agent-cmd-wrap" style="display:none;">
+          Custom Agent CLI is not available from the Web Studio (arbitrary commands, including Docker flags, are blocked).
+          Use <code>charpipe concept gen --engine custom --agent-cmd "..."</code> in a terminal.
         </label>
         <label>Prompt Template
           <select id="s1-prompt"></select>
@@ -393,11 +396,12 @@
             <option value="codex">Codex CLI (MCP)</option>
             <option value="gemini">Gemini CLI (MCP)</option>
             <option value="manual">Any IDE Agent / Export MCP Brief (Antigravity, Cursor...)</option>
-            <option value="custom">Custom MCP CLI (--runner-cmd)</option>
+            <option value="custom">Custom MCP CLI (use terminal, not UI)</option>
           </select>
         </label>
-        <label id="s2-runner-cmd-wrap" style="display:none;">Custom MCP Command
-          <input id="s2-runner-cmd" type="text" placeholder="e.g. my-mcp-cli --mcp tripo" />
+        <label id="s2-runner-cmd-wrap" style="display:none;">
+          Custom MCP runner commands are CLI-only. Use
+          <code>charpipe tripo mcp --runner custom --runner-cmd "..."</code>.
         </label>
         <label>Asset Name
           <input id="s2-name" type="text" value="sample_ranger" />
@@ -1131,10 +1135,19 @@ function renderDoctor() {
   `;
 }
 
+function studioHeaders(extra = {}) {
+  return { ...extra, 'X-Charpipe-Token': window.CHARPIPE_TOKEN || '' };
+}
+function studioUrl(path) {
+  const u = new URL(path, window.location.origin);
+  if (window.CHARPIPE_TOKEN) u.searchParams.set('token', window.CHARPIPE_TOKEN);
+  return u.pathname + u.search;
+}
+
 window.loadDoctor = async () => {
   const pill = document.getElementById('doctor-pill');
   pill.textContent = 'Checking env...';
-  lastDoctorData = await fetch('/api/doctor').then((r) => r.json());
+  lastDoctorData = await fetch(studioUrl('/api/doctor'), { headers: studioHeaders() }).then((r) => r.json());
   renderDoctor();
 };
 
@@ -1151,7 +1164,7 @@ window.loadDemo3D = async () => {
 };
 
 async function loadAssets() {
-  assetCache = await fetch('/api/assets').then((r) => r.json());
+  assetCache = await fetch(studioUrl('/api/assets'), { headers: studioHeaders() }).then((r) => r.json());
   const vsSel = document.getElementById('viewset-select');
   vsSel.innerHTML = assetCache.viewSets.map((v, i) => `<option value="${i}">${v.name}</option>`).join('');
   window.renderViewSet();
@@ -1194,12 +1207,21 @@ window.runAction = async (action, params) => {
   if (activeEventSource) { activeEventSource.close(); activeEventSource = null; }
   const st = document.getElementById('console-status');
   const stopBtn = document.getElementById('btn-stop');
+  if ((action === 'concept-gen' || action === 'tripo-mcp') && params?.yes && params?.confirmPaid !== true) {
+    const ok = window.confirm(
+      action === 'tripo-mcp'
+        ? (lang === 'zh' ? '将消耗约 130 Tripo 积分。确认执行？' : 'This spends ~130 Tripo credits. Continue?')
+        : (lang === 'zh' ? '将执行 Stage 1 出图（可能消耗订阅额度或付费 API）。确认？' : 'This runs Stage 1 generation (quota or paid API). Continue?'),
+    );
+    if (!ok) return;
+    params = { ...params, confirmPaid: true };
+  }
   st.textContent = 'RUNNING';
   stopBtn.style.display = 'inline-flex';
 
-  const res = await fetch('/api/run', {
+  const res = await fetch(studioUrl('/api/run'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: studioHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ action, params }),
   }).then((r) => r.json());
 
@@ -1214,7 +1236,7 @@ window.runAction = async (action, params) => {
   document.getElementById('console-cmd').textContent = `$ ${res.command}`;
   appendLog(`\n$ ${res.command}\n`, 'sys');
 
-  const es = new EventSource(`/api/stream/${res.id}`);
+  const es = new EventSource(studioUrl(`/api/stream/${res.id}`));
   activeEventSource = es;
   es.addEventListener('log', (e) => {
     const d = JSON.parse(e.data);
@@ -1235,7 +1257,7 @@ window.runAction = async (action, params) => {
 
 window.stopJob = async () => {
   if (!currentJobId) return;
-  await fetch(`/api/kill/${currentJobId}`, { method: 'POST' });
+  await fetch(studioUrl(`/api/kill/${currentJobId}`), { method: 'POST', headers: studioHeaders() });
   appendLog('\n[stopped by user]\n', 'stderr');
 };
 
@@ -1250,7 +1272,6 @@ window.toggleCustomInputs = () => {
 
 window.runStage1 = () => window.runAction('concept-gen', {
   engine: document.getElementById('s1-engine').value,
-  agentCmd: document.getElementById('s1-agent-cmd').value.trim(),
   prompt: document.getElementById('s1-prompt').value,
   out: document.getElementById('s1-out').value,
   ref: document.getElementById('s1-ref').value.trim(),
@@ -1258,7 +1279,6 @@ window.runStage1 = () => window.runAction('concept-gen', {
 });
 window.runStage2 = () => window.runAction('tripo-mcp', {
   runner: document.getElementById('s2-runner').value,
-  runnerCmd: document.getElementById('s2-runner-cmd').value.trim(),
   name: document.getElementById('s2-name').value.trim(),
   inputDir: document.getElementById('s2-in').value.trim(),
   outDir: document.getElementById('s2-out').value.trim(),
@@ -1284,7 +1304,7 @@ window.runStage5 = (action) => window.runAction(action, {
   yes: document.getElementById('s5-yes').checked,
 });
 window.copyMixamoHelper = async () => {
-  const { code } = await fetch('/api/mixamo-snippet').then((r) => r.json());
+  const { code } = await fetch(studioUrl('/api/mixamo-snippet'), { headers: studioHeaders() }).then((r) => r.json());
   await navigator.clipboard.writeText(code);
   const btn = document.getElementById('copy-mixamo-btn');
   btn.textContent = 'Copied! Paste into mixamo.com Console';

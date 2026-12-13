@@ -44,6 +44,16 @@ HERE = Path(__file__).resolve().parent
 CHECK_GLB = HERE / "check_glb.py"
 VIEWS = ("front", "left", "back", "right")
 TRIPO_MCP_URL = "https://msapi.tripo3d.ai/mcp"
+# Codex sandbox: never default to unsandboxed / danger-full-access. Prompt is
+# passed on stdin so it cannot inject extra CLI / docker flags.
+CODEX_SANDBOX = "workspace-write"
+UNSAFE_DOCKER_RE = re.compile(
+    r"(?:^|[\s;|&`$(){}])docker(?:\.exe)?(?:\s|$)|--privileged\b|--pid=host\b|"
+    r"--network=host\b|--userns=host\b|--ipc=host\b|--uts=host\b|--cap-add\b|"
+    r"--security-opt\b|-v(?:\s+|=)/:|--volume(?:\s+|=)/:|"
+    r"--mount\s+[^\n]*destination=/(?:\s|,|$)|--device(?:\s+|=)/dev/",
+    re.IGNORECASE,
+)
 
 
 def utc_now() -> str:
@@ -70,6 +80,26 @@ def resolve_runner(requested: str, runner_cmd: str, claude_bin: str) -> tuple[st
     return "manual", ""
 
 
+def find_unsafe_docker_params(cmd: str) -> str | None:
+    """Return the first blocked docker privilege / host-mount token, if any."""
+    m = UNSAFE_DOCKER_RE.search(cmd or "")
+    return m.group(0).strip() if m else None
+
+
+def assert_runner_cmd_safe(cmd: str) -> None:
+    hit = find_unsafe_docker_params(cmd)
+    if hit:
+        raise RuntimeError(
+            f"Refusing --runner-cmd: docker privilege/host-mount parameter {hit!r} is blocked. "
+            "Custom runners must not pass --privileged, host namespaces, or bind-mount /."
+        )
+
+
+def codex_exec_argv() -> list[str]:
+    """Locked Codex exec flags. Prompt is supplied via stdin, never as extra argv."""
+    return ["codex", "exec", "--skip-git-repo-check", "-s", CODEX_SANDBOX]
+
+
 def call_mcp(runner: str, runner_cmd: str, claude_bin: str, prompt: str, allowed_tools: str = "mcp__tripo__*") -> dict:
     """Invoke Tripo Studio MCP tools via the selected Agent CLI and parse the JSON response block."""
     full_prompt = (
@@ -78,17 +108,18 @@ def call_mcp(runner: str, runner_cmd: str, claude_bin: str, prompt: str, allowed
     )
 
     if runner == "claude":
-        cmd = [claude_bin, "-p", "--allowedTools", allowed_tools, full_prompt]
+        cmd = [claude_bin, "-p", "--allowedTools", allowed_tools, "--", full_prompt]
         res = subprocess.run(cmd, capture_output=True, text=True)
     elif runner == "codex":
-        cmd = ["codex", "exec", "--skip-git-repo-check", full_prompt]
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        cmd = codex_exec_argv()
+        res = subprocess.run(cmd, input=full_prompt, capture_output=True, text=True)
     elif runner == "gemini":
         cmd = ["gemini", "-p", full_prompt]
         res = subprocess.run(cmd, capture_output=True, text=True)
     elif runner == "custom":
         if not runner_cmd.strip():
             raise RuntimeError('Runner "custom" requires --runner-cmd "<command>" (or CHARPIPE_MCP_CMD).')
+        assert_runner_cmd_safe(runner_cmd)
         if "{prompt}" in runner_cmd:
             shell_cmd = runner_cmd.replace("{prompt}", shlex.quote(full_prompt))
             res = subprocess.run(shell_cmd, shell=True, capture_output=True, text=True)
@@ -207,6 +238,8 @@ def main() -> None:
     ap.add_argument("--idempotency-prefix", default="charpipe", help="Prefix for deterministic idempotency keys")
     ap.add_argument("--yes", action="store_true", help="Execute MCP calls (omitting --yes prints dry-run plan)")
     args = ap.parse_args()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.name):
+        raise SystemExit("--name must be alphanumeric (plus _ or -), so it cannot be parsed as extra CLI flags.")
 
     in_dir = Path(args.input_dir).resolve()
     out_dir = Path(args.out_dir).resolve()
