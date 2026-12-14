@@ -4,7 +4,7 @@
  *
  * Stages:
  *   1. concept   Multi-agent concept/4-view generation (Codex CLI recommended, custom/OpenAI/manual), arm masking & review sheets
- *   2. tripo     Tripo Studio MCP 3D generation + rigging (any MCP host/CLI; Claude Code recommended), GLB validation & renders
+ *   2. tripo / meshy   3D generation + rigging via Tripo Studio MCP or Meshy API
  *   3. refine    Blender rigging/weight refinement, sockets & GLB optimization
  *   4. mixamo    GLB->FBX upload prep, download collector, T-to-A baking & preview
  *   5. motion    Animation repair & QA toolkit (grounding, in-place, mirror, wrist...)
@@ -51,10 +51,11 @@ Usage:
     charpipe concept batch [args...]    Batch-generate multi-view / outfit composites from a JSON spec
     charpipe concept review [args...]   Stitch 4-view images into a review contact sheet
 
-  Stage 2 — 3D Reconstruction & Auto-Rig (Tripo Studio MCP):
+  Stage 2 — 3D Reconstruction & Auto-Rig:
     charpipe tripo mcp [args...]        Run Tripo Studio MCP smart_mesh + Mixamo rig pipeline
     charpipe tripo check <glb...>       Validate raw Tripo GLB (22 Mixamo bones, tris, texture, 0 anims)
     charpipe tripo render <glb> <out>   Render front/back/left check images via Blender
+    charpipe meshy gen [args...]       Run Meshy multi-view 3D generation + Mixamo rigging
 
   Stage 3 — Blender Refinement & GLB Pipeline:
     charpipe refine all [args...]       Run full Stage 3 pipeline (face_rig -> refine -> torso -> process -> align)
@@ -246,6 +247,10 @@ switch (group) {
     if (sub === 'mcp') run('python3', [resolve(REPO_ROOT, 'stage2-tripo/tripo_mcp_pipeline.py'), ...rest]);
     if (sub === 'check') run('python3', [resolve(REPO_ROOT, 'stage2-tripo/check_glb.py'), ...rest]);
     if (sub === 'render') runBlender('stage2-tripo/render_views.py', rest, config);
+    break;
+
+  case 'meshy':
+    if (sub === 'gen') run('python3', [resolve(REPO_ROOT, 'stage2-meshy/meshy_pipeline.py'), ...rest]);
     break;
 
   case 'refine':

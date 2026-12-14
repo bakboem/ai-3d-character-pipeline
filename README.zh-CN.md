@@ -215,6 +215,21 @@ node bin/charpipe.mjs tripo render workspace/tripo/hero_01/output/hero_01_rig.gl
 
 详见 [docs/tripo-mcp-guide.md](./docs/tripo-mcp-guide.md)（含实测对比、6 大避坑清单与 `stage2-tripo/legacy-canvas/` 网页画布备选脚本）。
 
+#### 备选方案：Meshy API v2（命令行）
+
+使用同一组 `front.png`、`left.png`、`back.png`、`right.png`，无需 MCP 客户端。
+
+```bash
+node bin/charpipe.mjs meshy gen \
+  --name hero_01 \
+  --input-dir workspace/concepts/hero_01 \
+  --out-dir workspace/meshy/hero_01
+```
+
+上述命令仅预演。设置环境变量 `MESHY_API_KEY` 并加上 `--yes` 后，才会向 Meshy 上传四视图、生成带贴图的模型，并将 Mixamo 绑骨后的 GLB 保存至 `workspace/meshy/hero_01/output/hero_01_rig.glb`。默认预计消耗 35 Meshy 积分：多图转 3D 消耗 30，绑骨消耗 5。道具或无需绑骨的模型可加 `--no-rig`，输出 `hero_01.glb`。
+
+网格默认使用 `--ai-model latest`（当前为 Meshy 7.5）；如需低成本草稿，可使用 `--ai-model meshy-6-lite`。贴图默认使用基于参考图的 `--texture-model meshy-n1`；`meshy-7` 仅用于贴图，不用于网格生成。进入阶段 3 前请先检查绑骨结果，并将下方命令的 `--in` 换成 Meshy GLB 路径。
+
 ### 阶段 3：Blender 精修与 GLB 压制
 
 ```bash

@@ -215,6 +215,21 @@ node bin/charpipe.mjs tripo render workspace/tripo/hero_01/output/hero_01_rig.gl
 
 See [docs/tripo-mcp-guide.md](./docs/tripo-mcp-guide.md) for Tripo MCP benchmarks, pitfalls, and the legacy web canvas fallback (`stage2-tripo/legacy-canvas/`).
 
+#### Alternative: Meshy API v2 (CLI)
+
+Use the same `front.png`, `left.png`, `back.png`, and `right.png` inputs. No MCP host is needed.
+
+```bash
+node bin/charpipe.mjs meshy gen \
+  --name hero_01 \
+  --input-dir workspace/concepts/hero_01 \
+  --out-dir workspace/meshy/hero_01
+```
+
+This is a dry run. Set `MESHY_API_KEY` in your environment and add `--yes` to upload the four images to Meshy, generate the textured mesh, and save the Mixamo-rigged GLB to `workspace/meshy/hero_01/output/hero_01_rig.glb`. The default estimate is 35 Meshy credits: 30 for [Multi-Image to 3D](https://docs.meshy.ai/api/v2/multi-image-to-3d) and 5 for [rigging](https://docs.meshy.ai/api/v2/rigging). Pass `--no-rig` for props or if you only need the unrigged `hero_01.glb`.
+
+Geometry defaults to `--ai-model latest` (currently Meshy 7.5); use `--ai-model meshy-6-lite` for a lower-cost draft. Texture defaults to `--texture-model meshy-n1` for reference-driven color; `meshy-7` is also supported for **texture**, not geometry. Inspect the generated rig before refining it; for Stage 3, use the Meshy GLB path as `--in` instead of the Tripo path below.
+
 ### Stage 3: Blender Refinement & GLB Optimization
 
 ```bash
