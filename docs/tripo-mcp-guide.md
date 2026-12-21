@@ -33,7 +33,9 @@ Instead of replicating the 5-step Web Studio flow (`HD -> segment -> smart_low_p
 2. Poll `tripo_get_model_task` until `success` and read `task.export_id`
 3. `tripo_get_model_export` for the signed `download_url`
 
-Own-model export is a non-credit operation (plan quota still applies). If `tripo_get_model_asset` still returns a signed `model_url`, that is an optional direct-GLB shortcut — download it and skip export.
+Own-model export is a non-credit operation (plan quota still applies). Persist `export_task_id` / `export_id` as soon as the export task succeeds, before downloading, so a rerun can reuse `tripo_get_model_export`. Signed CDN URLs require a browser User-Agent; Python urllib's default is rejected (Cloudflare 1010).
+
+If `tripo_get_model_asset` still returns a signed `model_url` (top-level or nested under `model`), that is an optional direct-GLB shortcut — try it, and if the download fails, fall back to the export path. Ignore preview `image_url`.
 
 ### Measured Benchmarks (Same 4-View Inputs)
 
@@ -54,4 +56,4 @@ Own-model export is a non-credit operation (plan quota still applies). If `tripo
 4. **Skip `tripo_remesh_model` for game characters**: `remesh` does not bake textures/normals and destroys visual detail. Use `smart_mesh` directly so the low-poly mesh and 4K texture are generated together without decimation tearing eyes or hair.
 5. **Version availability**: The MCP endpoint currently exposes HD up to v3.1 and Smart Mesh up to Nexus v2 (texturing runs v3.5 internally). If you specifically need the H3.5 web preview model, use the fallback scripts in `stage2-tripo/legacy-canvas/`.
 6. **Always pass deterministic `idempotency_key`**: Prevents accidental double credit deductions when retrying network timeouts. `tripo_mcp_pipeline.py` persists every task ID and model ID into `record.json` so interrupted runs resume cleanly.
-7. **Do not treat `tripo_get_model_asset` as a file download**: As of Skill v0.1.11 (still current in v0.1.16), that tool returns metadata, preview `image_url`, `part_names`, and standalone `animations`. Download the mesh with `tripo_export_model` → `tripo_get_model_export` (`download_url`). If `model_url` is still present on the asset, it is an optional shortcut, not the documented contract.
+7. **Do not treat `tripo_get_model_asset` as a file download**: As of Skill v0.1.11 (still current in v0.1.16), that tool returns metadata, preview `image_url`, `part_names`, and standalone `animations` (live payloads nest this under `model` and typically omit `model_url`). Download the mesh with `tripo_export_model` → `tripo_get_model_export` (`download_url`), using a browser User-Agent. If `model_url` is still present (top-level or `model.model_url`), it is an optional shortcut — fall back to export if that download fails.

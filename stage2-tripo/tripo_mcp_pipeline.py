@@ -44,9 +44,20 @@ HERE = Path(__file__).resolve().parent
 CHECK_GLB = HERE / "check_glb.py"
 VIEWS = ("front", "left", "back", "right")
 TRIPO_MCP_URL = "https://msapi.tripo3d.ai/mcp"
+# Tripo CDN (Cloudflare) rejects Python-urllib's default User-Agent with HTTP 403
+# error 1010. A normal browser UA matches curl/Chrome, which return 200 + glTF.
+DOWNLOAD_USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
 # Codex sandbox: never default to unsandboxed / danger-full-access. Prompt is
 # passed on stdin so it cannot inject extra CLI / docker flags.
 CODEX_SANDBOX = "workspace-write"
+
+
+class GlbDownloadError(RuntimeError):
+    """Signed GLB download failed (e.g. Cloudflare 1010 / HTTP 403)."""
 UNSAFE_DOCKER_RE = re.compile(
     r"(?:^|[\s;|&`$(){}])docker(?:\.exe)?(?:\s|$)|--privileged\b|--pid=host\b|"
     r"--network=host\b|--userns=host\b|--ipc=host\b|--uts=host\b|--cap-add\b|"
@@ -154,13 +165,42 @@ def asset_direct_model_url(asset: dict | None) -> str | None:
 
     Official Tripo Studio MCP Skill v0.1.11+ (still current in v0.1.16) documents
     `tripo_get_model_asset` as metadata/preview/`part_names`/`animations` only.
-    A Tripo maintainer later noted that `model_url` may still appear when available
-    for direct GLB without format conversion. Ignore preview `image_url`.
+    Live assets nest metadata under `model` (preview `image_url`, no `model_url`).
+    Accept a signed `model_url` at the top level or under `model`. Ignore `image_url`.
     """
     if not isinstance(asset, dict):
         return None
-    url = asset.get("model_url")
+    candidates = [asset.get("model_url")]
+    nested = asset.get("model")
+    if isinstance(nested, dict):
+        candidates.append(nested.get("model_url"))
+    for url in candidates:
+        if is_http_url(url):
+            return url
+    return None
+
+
+def export_download_url(payload: dict | None) -> str | None:
+    if not isinstance(payload, dict):
+        return None
+    url = payload.get("download_url")
     return url if is_http_url(url) else None
+
+
+def persist_export_ids(
+    record: dict | None,
+    record_path: Path | None,
+    export_task_id: str | None,
+    export_id: str | None,
+) -> None:
+    if record is None:
+        return
+    if export_task_id:
+        record["export_task_id"] = export_task_id
+    if export_id:
+        record["export_id"] = export_id
+    if record_path is not None:
+        save_record(record_path, record)
 
 
 def format_delivery_instructions(target_glb: Path, export_idem: str) -> str:
@@ -169,13 +209,18 @@ def format_delivery_instructions(target_glb: Path, export_idem: str) -> str:
         "   Official contract (Tripo Studio MCP Skill v0.1.11+, current v0.1.16): "
         "`tripo_get_model_asset` returns metadata, preview `image_url`, `part_names`, "
         "and standalone `animations` — not a downloadable mesh. Rigging itself does not "
-        "produce a download link.\n"
-        "   a. Call `tripo_get_model_asset` for the final `model_id`. If it still includes "
-        "a signed `model_url`, download that GLB (optional legacy shortcut).\n"
-        "   b. Otherwise call `tripo_export_model` with that `source_model_id`, "
+        "produce a download link. Live assets nest that metadata under `model` and typically "
+        "omit `model_url`.\n"
+        "   a. Call `tripo_get_model_asset` for the final `model_id`. If a signed `model_url` "
+        "is present at the top level or under `model`, download that GLB with a browser "
+        "User-Agent (Python urllib's default is rejected by the CDN). If that download fails, "
+        "continue to (b).\n"
+        "   b. Call `tripo_export_model` with that `source_model_id`, "
         f"`format='glb'`, `idempotency_key='{export_idem}'` (omit `animations`), poll "
-        "`tripo_get_model_task` until `success`, then call `tripo_get_model_export` with "
-        "`task.export_id` and download `download_url`."
+        "`tripo_get_model_task` until `success`, persist `export_task_id` / `export_id`, "
+        "then call `tripo_get_model_export` with `task.export_id` and download `download_url` "
+        "with the same browser User-Agent. Reuse a stored `export_id` on rerun when it still "
+        "returns a `download_url`; otherwise resubmit the same idempotency key."
     )
 
 
@@ -223,11 +268,18 @@ def put_file(url: str, headers: dict[str, str], file_path: Path) -> int:
         return resp.status
 
 
-def download_file(url: str, dst: Path) -> int:
+def download_file(url: str, dst: Path, *, urlopen_fn=None) -> int:
     dst.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, method="GET")
-    with urllib.request.urlopen(req, timeout=180) as resp:
-        data = resp.read()
+    req.add_header("User-Agent", DOWNLOAD_USER_AGENT)
+    open_url = urlopen_fn or urllib.request.urlopen
+    try:
+        with open_url(req, timeout=180) as resp:
+            data = resp.read()
+    except Exception as exc:
+        code = getattr(exc, "code", None)
+        detail = f"HTTP {code}" if code is not None else type(exc).__name__
+        raise GlbDownloadError(f"GLB download failed ({detail})") from exc
     dst.write_bytes(data)
     return len(data)
 
@@ -255,7 +307,20 @@ def poll_task(runner: str, runner_cmd: str, claude_bin: str, task_id: str, inter
         time.sleep(interval)
 
 
-def fetch_glb_download_url(
+def lookup_export_download_url(mcp, runner: str, runner_cmd: str, claude_bin: str, export_id: str) -> str | None:
+    export = mcp(
+        runner,
+        runner_cmd,
+        claude_bin,
+        (
+            f"Call tripo_get_model_export for export_id='{export_id}'. "
+            "Return JSON with keys: download_url."
+        ),
+    )
+    return export_download_url(export if isinstance(export, dict) else None)
+
+
+def fetch_export_glb_url(
     runner: str,
     runner_cmd: str,
     claude_bin: str,
@@ -266,30 +331,11 @@ def fetch_glb_download_url(
     max_wait: int,
     call_mcp_fn=None,
     poll_task_fn=None,
+    on_export_ids=None,
 ) -> dict:
-    """Resolve a GLB download URL for `model_id`.
-
-    Official path: `tripo_export_model` (format glb) -> `tripo_get_model_export`.
-    Fallback: signed `model_url` on `tripo_get_model_asset` when still present.
-    Own-model export is a non-credit operation (plan quota still applies).
-    """
+    """Official path: `tripo_export_model` (format glb) -> persist ids -> `tripo_get_model_export`."""
     mcp = call_mcp_fn or call_mcp
     poll = poll_task_fn or poll_task
-
-    asset = mcp(
-        runner,
-        runner_cmd,
-        claude_bin,
-        (
-            f"Call tripo_get_model_asset for model_id='{model_id}'. "
-            "Return JSON with keys that are present: model_url, image_url, part_names, "
-            "parts_known, animations. Do not invent a model_url if the asset has none."
-        ),
-    )
-    direct = asset_direct_model_url(asset)
-    if direct:
-        return {"url": direct, "source": "model_url", "export_id": None, "export_task_id": None}
-
     export_submit = mcp(
         runner,
         runner_cmd,
@@ -310,17 +356,10 @@ def fetch_glb_download_url(
             f"Export task {task_id} succeeded but returned no export_id. "
             "Cannot call tripo_get_model_export."
         )
-    export = mcp(
-        runner,
-        runner_cmd,
-        claude_bin,
-        (
-            f"Call tripo_get_model_export for export_id='{export_id}'. "
-            "Return JSON with keys: download_url."
-        ),
-    )
-    url = export.get("download_url") if isinstance(export, dict) else None
-    if not is_http_url(url):
+    if on_export_ids:
+        on_export_ids(task_id, export_id)
+    url = lookup_export_download_url(mcp, runner, runner_cmd, claude_bin, export_id)
+    if not url:
         raise RuntimeError(
             f"Export {export_id} has no download_url. Official delivery requires "
             "tripo_export_model -> tripo_get_model_export; get_model_asset is metadata-only."
@@ -331,6 +370,141 @@ def fetch_glb_download_url(
         "export_id": export_id,
         "export_task_id": task_id,
     }
+
+
+def fetch_glb_download_url(
+    runner: str,
+    runner_cmd: str,
+    claude_bin: str,
+    model_id: str,
+    *,
+    idempotency_key: str,
+    poll_interval: int,
+    max_wait: int,
+    call_mcp_fn=None,
+    poll_task_fn=None,
+    on_export_ids=None,
+) -> dict:
+    """Resolve a GLB download URL for `model_id` (legacy `model_url` or official export)."""
+    mcp = call_mcp_fn or call_mcp
+    asset = mcp(
+        runner,
+        runner_cmd,
+        claude_bin,
+        (
+            f"Call tripo_get_model_asset for model_id='{model_id}'. "
+            "Return the asset JSON as-is, including nested `model` metadata. "
+            "Include model_url only if the asset actually has one (top-level or under model). "
+            "Do not invent a model_url. Also include image_url, part_names, parts_known, animations when present."
+        ),
+    )
+    direct = asset_direct_model_url(asset)
+    if direct:
+        return {"url": direct, "source": "model_url", "export_id": None, "export_task_id": None}
+
+    return fetch_export_glb_url(
+        runner,
+        runner_cmd,
+        claude_bin,
+        model_id,
+        idempotency_key=idempotency_key,
+        poll_interval=poll_interval,
+        max_wait=max_wait,
+        call_mcp_fn=mcp,
+        poll_task_fn=poll_task_fn,
+        on_export_ids=on_export_ids,
+    )
+
+
+def deliver_glb(
+    runner: str,
+    runner_cmd: str,
+    claude_bin: str,
+    model_id: str,
+    glb_path: Path,
+    *,
+    idempotency_key: str,
+    poll_interval: int,
+    max_wait: int,
+    record: dict | None = None,
+    record_path: Path | None = None,
+    call_mcp_fn=None,
+    poll_task_fn=None,
+    download_fn=None,
+) -> tuple[int, dict]:
+    """Download the GLB: reuse stored export, else legacy model_url, else export.
+
+    Persist `export_task_id` / `export_id` after the export task succeeds and
+    before the file download. A failed `model_url` download falls back to export.
+    """
+    mcp = call_mcp_fn or call_mcp
+    download = download_fn or download_file
+
+    def on_export_ids(export_task_id: str | None, export_id: str | None) -> None:
+        persist_export_ids(record, record_path, export_task_id, export_id)
+
+    stored_export_id = first_id((record or {}).get("export_id"))
+    stored_export_task_id = first_id((record or {}).get("export_task_id"))
+    if stored_export_id:
+        url = lookup_export_download_url(mcp, runner, runner_cmd, claude_bin, stored_export_id)
+        if url:
+            on_export_ids(stored_export_task_id, stored_export_id)
+            delivery = {
+                "url": url,
+                "source": "export",
+                "export_id": stored_export_id,
+                "export_task_id": stored_export_task_id,
+            }
+            try:
+                nbytes = download(delivery["url"], glb_path)
+                return nbytes, delivery
+            except GlbDownloadError as exc:
+                print(f"  Stored export download failed ({exc}); continuing...", flush=True)
+        else:
+            print(
+                f"  Stored export_id={stored_export_id} has no download_url; "
+                "will resubmit the export idempotency key if needed.",
+                flush=True,
+            )
+
+    asset = mcp(
+        runner,
+        runner_cmd,
+        claude_bin,
+        (
+            f"Call tripo_get_model_asset for model_id='{model_id}'. "
+            "Return the asset JSON as-is, including nested `model` metadata. "
+            "Include model_url only if the asset actually has one (top-level or under model). "
+            "Do not invent a model_url. Also include image_url, part_names, parts_known, animations when present."
+        ),
+    )
+    direct = asset_direct_model_url(asset)
+    if direct:
+        try:
+            nbytes = download(direct, glb_path)
+            return nbytes, {
+                "url": direct,
+                "source": "model_url",
+                "export_id": None,
+                "export_task_id": None,
+            }
+        except GlbDownloadError as exc:
+            print(f"  model_url download failed ({exc}); falling back to tripo_export_model...", flush=True)
+
+    delivery = fetch_export_glb_url(
+        runner,
+        runner_cmd,
+        claude_bin,
+        model_id,
+        idempotency_key=idempotency_key,
+        poll_interval=poll_interval,
+        max_wait=max_wait,
+        call_mcp_fn=mcp,
+        poll_task_fn=poll_task_fn,
+        on_export_ids=on_export_ids,
+    )
+    nbytes = download(delivery["url"], glb_path)
+    return nbytes, delivery
 
 
 def main() -> None:
@@ -499,16 +673,18 @@ def main() -> None:
     suffix = "_rig.glb" if not args.no_rig else ".glb"
     glb_path = out_dir / "output" / f"{args.name}{suffix}"
     export_idem = f"{args.idempotency_prefix}-{args.name}-export-glb-v1"
-    delivery = fetch_glb_download_url(
+    nbytes, delivery = deliver_glb(
         effective_runner,
         effective_cmd,
         args.claude_bin,
         final_model_id,
+        glb_path,
         idempotency_key=export_idem,
         poll_interval=args.poll_interval,
         max_wait=args.max_wait,
+        record=record,
+        record_path=record_path,
     )
-    nbytes = download_file(delivery["url"], glb_path)
     sha = hashlib.sha256(glb_path.read_bytes()).hexdigest()
     record["output"] = {
         "file": str(glb_path),
