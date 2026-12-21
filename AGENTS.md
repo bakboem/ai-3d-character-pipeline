@@ -48,7 +48,7 @@ Connect **any** MCP host to the official Tripo Studio MCP server:
 }
 ```
 - **If you ARE an MCP-connected AI Agent (Antigravity, Cursor, Windsurf, Cline, Claude Desktop)**:
-  Run `--runner manual` to print the exact 4-step tool plan (`tripo_create_image_upload_grant` → HTTP PUT → `tripo_multiview_to_model` with `smart_mesh`, `Nexus-v2.0-20260801`, `texture_quality="detailed"`, `face_limit=20000`, `quad=false` → `tripo_rig_model` `biped/mixamo` → `tripo_get_model_asset`), execute the MCP tool calls directly, download the GLB to `workspace/tripo/<name>/output/<name>_rig.glb`, and validate with `python3 stage2-tripo/check_glb.py`.
+  Run `--runner manual` to print the exact tool plan (`tripo_create_image_upload_grant` → HTTP PUT → `tripo_multiview_to_model` with `smart_mesh`, `Nexus-v2.0-20260801`, `texture_quality="detailed"`, `face_limit=20000`, `quad=false` → `tripo_rig_model` `biped/mixamo` → `tripo_export_model` `format=glb` → `tripo_get_model_export`; if `tripo_get_model_asset` still returns `model_url`, download that instead), execute the MCP tool calls directly, download the GLB to `workspace/tripo/<name>/output/<name>_rig.glb`, and validate with `python3 stage2-tripo/check_glb.py`.
 - **Headless CLI Runner (auto-detects `claude` [recommended] → `codex` → `gemini`, or `--runner custom`)**:
   ```bash
   node bin/charpipe.mjs tripo mcp --runner auto --name <name> --input-dir workspace/concepts/<name> --out-dir workspace/tripo/<name> --yes

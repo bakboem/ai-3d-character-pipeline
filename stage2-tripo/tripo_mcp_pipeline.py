@@ -137,11 +137,54 @@ def call_mcp(runner: str, runner_cmd: str, claude_bin: str, prompt: str, allowed
     return json.loads(m.group(0))
 
 
+def is_http_url(value: object) -> bool:
+    return isinstance(value, str) and value.startswith(("http://", "https://"))
+
+
+def first_id(value: object) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    if isinstance(value, (list, tuple)) and value:
+        return first_id(value[0])
+    return None
+
+
+def asset_direct_model_url(asset: dict | None) -> str | None:
+    """Optional legacy shortcut: some assets still expose `model_url` for a direct GLB.
+
+    Official Tripo Studio MCP Skill v0.1.11+ (still current in v0.1.16) documents
+    `tripo_get_model_asset` as metadata/preview/`part_names`/`animations` only.
+    A Tripo maintainer later noted that `model_url` may still appear when available
+    for direct GLB without format conversion. Ignore preview `image_url`.
+    """
+    if not isinstance(asset, dict):
+        return None
+    url = asset.get("model_url")
+    return url if is_http_url(url) else None
+
+
+def format_delivery_instructions(target_glb: Path, export_idem: str) -> str:
+    return (
+        f"4. Deliver the finished GLB to:\n   {target_glb}\n"
+        "   Official contract (Tripo Studio MCP Skill v0.1.11+, current v0.1.16): "
+        "`tripo_get_model_asset` returns metadata, preview `image_url`, `part_names`, "
+        "and standalone `animations` — not a downloadable mesh. Rigging itself does not "
+        "produce a download link.\n"
+        "   a. Call `tripo_get_model_asset` for the final `model_id`. If it still includes "
+        "a signed `model_url`, download that GLB (optional legacy shortcut).\n"
+        "   b. Otherwise call `tripo_export_model` with that `source_model_id`, "
+        f"`format='glb'`, `idempotency_key='{export_idem}'` (omit `animations`), poll "
+        "`tripo_get_model_task` until `success`, then call `tripo_get_model_export` with "
+        "`task.export_id` and download `download_url`."
+    )
+
+
 def print_manual_mcp_brief(args: argparse.Namespace, files: dict[str, Path], out_dir: Path) -> None:
     suffix = "_rig.glb" if not args.no_rig else ".glb"
     target_glb = out_dir / "output" / f"{args.name}{suffix}"
     gen_idem = f"{args.idempotency_prefix}-{args.name}-gen-v1"
     rig_idem = f"{args.idempotency_prefix}-{args.name}-rig-v1"
+    export_idem = f"{args.idempotency_prefix}-{args.name}-export-glb-v1"
 
     print("\n=== Universal AI Agent Handoff (Stage 2 Tripo Studio MCP) ===")
     print("Works with ANY MCP-enabled agent (Antigravity, Cursor, Windsurf, Cline, Claude Desktop, Codex, Gemini).")
@@ -164,7 +207,7 @@ def print_manual_mcp_brief(args: argparse.Namespace, files: dict[str, Path], out
         )
     else:
         print("3. Auto-rigging skipped (--no-rig).")
-    print(f"4. Call `tripo_get_model_asset` for the final `model_id` and download `model_url` to:\n   {target_glb}")
+    print(format_delivery_instructions(target_glb, export_idem))
     print(f"5. Validate delivery:\n   python3 {CHECK_GLB} --max-tris {args.face_limit + 2000} {target_glb}")
     print("--- AGENT INSTRUCTIONS END ---\n")
 
@@ -197,7 +240,8 @@ def poll_task(runner: str, runner_cmd: str, claude_bin: str, task_id: str, inter
             runner_cmd,
             claude_bin,
             f"Call tripo_get_model_task for task_id='{task_id}'. "
-            "Return JSON with keys: status, progress, model_id, model_version, error.",
+            "Return JSON with keys: status, progress, model_id, export_id, model_version, error. "
+            "If the payload has model_ids, copy the first id into model_id.",
         )
         status = str(info.get("status", "")).lower()
         elapsed = int(time.time() - start)
@@ -209,6 +253,84 @@ def poll_task(runner: str, runner_cmd: str, claude_bin: str, task_id: str, inter
         if elapsed >= max_wait:
             raise TimeoutError(f"Timed out waiting for Tripo task {task_id} after {max_wait}s")
         time.sleep(interval)
+
+
+def fetch_glb_download_url(
+    runner: str,
+    runner_cmd: str,
+    claude_bin: str,
+    model_id: str,
+    *,
+    idempotency_key: str,
+    poll_interval: int,
+    max_wait: int,
+    call_mcp_fn=None,
+    poll_task_fn=None,
+) -> dict:
+    """Resolve a GLB download URL for `model_id`.
+
+    Official path: `tripo_export_model` (format glb) -> `tripo_get_model_export`.
+    Fallback: signed `model_url` on `tripo_get_model_asset` when still present.
+    Own-model export is a non-credit operation (plan quota still applies).
+    """
+    mcp = call_mcp_fn or call_mcp
+    poll = poll_task_fn or poll_task
+
+    asset = mcp(
+        runner,
+        runner_cmd,
+        claude_bin,
+        (
+            f"Call tripo_get_model_asset for model_id='{model_id}'. "
+            "Return JSON with keys that are present: model_url, image_url, part_names, "
+            "parts_known, animations. Do not invent a model_url if the asset has none."
+        ),
+    )
+    direct = asset_direct_model_url(asset)
+    if direct:
+        return {"url": direct, "source": "model_url", "export_id": None, "export_task_id": None}
+
+    export_submit = mcp(
+        runner,
+        runner_cmd,
+        claude_bin,
+        (
+            f"Call tripo_export_model with source_model_id='{model_id}', format='glb', "
+            f"idempotency_key='{idempotency_key}'. Do not pass animations "
+            "(export the rig/mesh only). Return JSON with keys: task_id."
+        ),
+    )
+    task_id = first_id(export_submit.get("task_id") if isinstance(export_submit, dict) else None)
+    if not task_id:
+        raise RuntimeError("tripo_export_model did not return a task_id")
+    done = poll(runner, runner_cmd, claude_bin, task_id, poll_interval, max_wait)
+    export_id = first_id(done.get("export_id") if isinstance(done, dict) else None)
+    if not export_id:
+        raise RuntimeError(
+            f"Export task {task_id} succeeded but returned no export_id. "
+            "Cannot call tripo_get_model_export."
+        )
+    export = mcp(
+        runner,
+        runner_cmd,
+        claude_bin,
+        (
+            f"Call tripo_get_model_export for export_id='{export_id}'. "
+            "Return JSON with keys: download_url."
+        ),
+    )
+    url = export.get("download_url") if isinstance(export, dict) else None
+    if not is_http_url(url):
+        raise RuntimeError(
+            f"Export {export_id} has no download_url. Official delivery requires "
+            "tripo_export_model -> tripo_get_model_export; get_model_asset is metadata-only."
+        )
+    return {
+        "url": url,
+        "source": "export",
+        "export_id": export_id,
+        "export_task_id": task_id,
+    }
 
 
 def main() -> None:
@@ -368,22 +490,39 @@ def main() -> None:
     else:
         print("\n[3/4] Skipping auto-rig (--no-rig)", flush=True)
 
-    # Step 4: Download GLB + delivery check
-    print(f"\n[4/4] Fetching download URL for model_id={final_model_id}...", flush=True)
-    asset = call_mcp(
-        effective_runner,
-        effective_cmd,
-        args.claude_bin,
-        f"Call tripo_get_model_asset for model_id='{final_model_id}'. Return JSON with keys: model_url.",
+    # Step 4: Download GLB via official export contract (legacy model_url if present)
+    print(
+        f"\n[4/4] Delivering GLB for model_id={final_model_id} "
+        "(tripo_export_model, or model_url if still present)...",
+        flush=True,
     )
     suffix = "_rig.glb" if not args.no_rig else ".glb"
     glb_path = out_dir / "output" / f"{args.name}{suffix}"
-    nbytes = download_file(asset["model_url"], glb_path)
+    export_idem = f"{args.idempotency_prefix}-{args.name}-export-glb-v1"
+    delivery = fetch_glb_download_url(
+        effective_runner,
+        effective_cmd,
+        args.claude_bin,
+        final_model_id,
+        idempotency_key=export_idem,
+        poll_interval=args.poll_interval,
+        max_wait=args.max_wait,
+    )
+    nbytes = download_file(delivery["url"], glb_path)
     sha = hashlib.sha256(glb_path.read_bytes()).hexdigest()
-    record["output"] = {"file": str(glb_path), "bytes": nbytes, "sha256": sha}
+    record["output"] = {
+        "file": str(glb_path),
+        "bytes": nbytes,
+        "sha256": sha,
+        "source": delivery["source"],
+    }
+    if delivery["export_task_id"]:
+        record["export_task_id"] = delivery["export_task_id"]
+    if delivery["export_id"]:
+        record["export_id"] = delivery["export_id"]
     record["completed_at"] = utc_now()
     save_record(record_path, record)
-    print(f"  Downloaded {nbytes / 1e6:.2f} MB -> {glb_path}", flush=True)
+    print(f"  Downloaded {nbytes / 1e6:.2f} MB via {delivery['source']} -> {glb_path}", flush=True)
 
     if not args.no_rig:
         print("\nRunning delivery validation (check_glb.py)...", flush=True)
