@@ -326,3 +326,11 @@ node bin/charpipe.mjs motion wrist-align \
 
 - **代码、自动化脚本、Prompt 模板、Web Studio 与文档**：采用 [MIT 协议](./LICENSE) 开源，可自由商用与修改。
 - **示例角色原画、3D 模型、演示动作与展示图（`examples/sample-character/`、`docs/assets/`）**：**保留所有权利（All Rights Reserved）——仅限本地学习与管线测试演示**，未经作者书面授权禁止用于商业游戏发布、二次分发或 AI 训练，详见 [examples/sample-character/LICENSE.md](./examples/sample-character/LICENSE.md)。
+
+---
+
+## Tripo Studio 专属福利（+500 积分 · Pro / Max 首月 4 折）
+
+<a href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer">
+  <img src="./docs/assets/tripo-promo-card-zh.png" alt="Tripo Studio — AI 3D 建模与自动绑骨（邀请注册送 500 积分，Pro/Max 首月 4 折）" width="100%" />
+</a>

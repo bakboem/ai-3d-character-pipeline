@@ -326,3 +326,11 @@ If this pipeline saved you hours of 3D rigging, Mixamo baking, or armor weight d
 
 - **Code, scripts, prompts, Web Studio & docs**: [MIT License](./LICENSE)
 - **Sample character art, 3D models & showcase media (`examples/sample-character/`, `docs/assets/`)**: **All Rights Reserved — Non-Commercial Demo & Testing Only** (no commercial game release, redistribution, or AI training without written permission). See [examples/sample-character/LICENSE.md](./examples/sample-character/LICENSE.md).
+
+---
+
+## Try Tripo Studio (+500 Bonus Credits · 60% Off First Month)
+
+<a href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer">
+  <img src="./docs/assets/tripo-promo-card-en.png" alt="Tripo Studio — AI 3D Modeling & Auto-Rig (+500 Bonus Credits & 60% Off Pro/Max First Month)" width="100%" />
+</a>
